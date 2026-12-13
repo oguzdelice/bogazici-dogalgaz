@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Department {
+  id    Int    @id @default(autoincrement())
+  name  String @unique
+  users User[]
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  username     String      @unique
+  fullName     String
+  passwordHash String
+  role         String      @default("USER")
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+}
+
+model Customer {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  fullName      String
+  aktif         Boolean  @default(true)
+  tuketiciKlupNo String?
+  satici        String?
+  firmaUnvan    String?
+  altBayi       String?
+  pozisyonu     String?
+  source        String?
+  musteriTipi   String?
+  phone         String?
+  phone2        String?
+  isTel         String?
+  mobile        String?
+  fax           String?
+  email         String?
+  web           String?
+  tcKimlikNo    String?
+  vergiDairesi  String?
+  vergiNo       String?
+  aboneNo       String?
+  aboneDaireNo  String?
+  neighborhood  String?
+  street        String?
+  avenue        String?
+  siteName      String?
+  apartment     String?
+  address       String?
+  riskType      String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  sales         Sale[]
+}
+
+model Sale {
+  id               Int      @id @default(autoincrement())
+  saleNo           String   @unique
+  customerId       Int
+  customer         Customer @relation(fields: [customerId], references: [id])
+  saleCode         String?
+  saleDate         DateTime @default(now())
+  stageCode        Int      @default(2)
+  stageName        String   @default("Muhasebe Evrak Kontrol Tarihi")
+  sozlesmeKocanNo  String?
+  ustasi           String?
+  igdasProjectCode String?
+  meterType        String?
+  deviceSerialNo   String?
+  totalAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  paidAmount       Decimal  @default(0) @db.Decimal(14, 2)
+  malMaliyeti      Decimal  @default(0) @db.Decimal(14, 2)
+  dahiliGider      Decimal  @default(0) @db.Decimal(14, 2)
+  hariciGider      Decimal  @default(0) @db.Decimal(14, 2)
+  salesperson      String
+  closed           Boolean  @default(false)
+  notes            String?
+  createdAt        DateTime @default(now())
+}
+
+model Company {
+  id           Int      @id @default(autoincrement())
+  kod          String   @unique
+  unvan        String
+  firmaTipi    String?
+  yetkili      String?
+  telefon      String?
+  cepTel       String?
+  vergiDairesi String?
+  vergiNo      String?
+  adres        String?
+  aciklama     String?
+  aktif        Boolean  @default(true)
+  createdAt    DateTime @default(now())
+}
+
+model StockItem {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique
+  name          String
+  unit          String   @default("ADET")
+  group1        String?
+  manufacturer  String?
+  serialTracked Boolean  @default(false)
+  quantity      Decimal  @default(0) @db.Decimal(14, 2)
+  criticalQty   Decimal  @default(0) @db.Decimal(14, 2)
+  unitPrice     Decimal  @default(0) @db.Decimal(14, 2)
+  currency      String   @default("TRY")
+}
+
+model Account {
+  id       Int     @id @default(autoincrement())
+  code     String  @unique
+  name     String
+  type     String
+  debit    Decimal @default(0) @db.Decimal(14, 2)
+  credit   Decimal @default(0) @db.Decimal(14, 2)
+  currency String  @default("TRY")
+}
+
+model CatalogItem {
+  id          Int     @id @default(autoincrement())
+  catalogKey  String
+  name        String
+  description String?
+  active      Boolean @default(true)
+
+  @@index([catalogKey])
+}
