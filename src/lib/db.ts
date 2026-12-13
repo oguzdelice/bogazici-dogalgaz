@@ -30,8 +30,18 @@ const AUDIT_FILE = path.join(DATA_DIR, "audit.log");
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
+function getDatabaseUrl(): string {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.POSTGRES_URL_NON_POOLING ||
+    ""
+  ).trim();
+}
+
 export function isPostgresEnabled(): boolean {
-  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+  return getDatabaseUrl().length > 0;
 }
 
 function shouldUseSsl(connectionString: string): boolean {
@@ -48,10 +58,10 @@ function shouldUseSsl(connectionString: string): boolean {
 }
 
 export function getPool(): Pool | null {
-  if (!isPostgresEnabled()) return null;
+  const connectionString = getDatabaseUrl();
+  if (!connectionString) return null;
 
   if (!globalThis.__gasproPgPool) {
-    const connectionString = process.env.DATABASE_URL!.trim();
     globalThis.__gasproPgPool = new Pool({
       connectionString,
       ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : undefined,

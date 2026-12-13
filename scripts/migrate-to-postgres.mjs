@@ -144,7 +144,13 @@ async function main() {
   loadEnvFile(path.join(ROOT, ".env.local"));
   loadEnvFile(path.join(ROOT, ".env"));
 
-  const databaseUrl = (process.env.DATABASE_URL || "").trim();
+  const databaseUrl = (
+    process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    ""
+  ).trim();
   const rawKey = (process.env.ENCRYPTION_KEY || "").trim();
 
   if (!databaseUrl) {
