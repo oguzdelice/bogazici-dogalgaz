@@ -57,14 +57,29 @@ function shouldUseSsl(connectionString: string): boolean {
   return true;
 }
 
+function sanitizeConnectionString(connectionString: string): string {
+  try {
+    const parsed = new URL(connectionString);
+    parsed.searchParams.delete("sslmode");
+    parsed.searchParams.delete("uselibpqcompat");
+    return parsed.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 export function getPool(): Pool | null {
-  const connectionString = getDatabaseUrl();
-  if (!connectionString) return null;
+  const rawConnectionString = getDatabaseUrl();
+  if (!rawConnectionString) return null;
 
   if (!globalThis.__gasproPgPool) {
+    const useSsl = shouldUseSsl(rawConnectionString);
+    const connectionString = useSsl
+      ? sanitizeConnectionString(rawConnectionString)
+      : rawConnectionString;
     globalThis.__gasproPgPool = new Pool({
       connectionString,
-      ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: false } : undefined,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,

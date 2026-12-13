@@ -169,9 +169,22 @@ async function main() {
   const keyBuf = deriveKey(rawKey);
   const data = JSON.parse(fs.readFileSync(DATA_FILE, "utf-8"));
 
+  const useSsl = shouldUseSsl(databaseUrl);
+  let cleanDbUrl = databaseUrl;
+  if (useSsl) {
+    try {
+      const parsed = new URL(databaseUrl);
+      parsed.searchParams.delete("sslmode");
+      parsed.searchParams.delete("uselibpqcompat");
+      cleanDbUrl = parsed.toString();
+    } catch {
+      cleanDbUrl = databaseUrl;
+    }
+  }
+
   const pool = new Pool({
-    connectionString: databaseUrl,
-    ssl: shouldUseSsl(databaseUrl) ? { rejectUnauthorized: false } : undefined,
+    connectionString: cleanDbUrl,
+    ssl: useSsl ? { rejectUnauthorized: false } : undefined,
   });
 
   const client = await pool.connect();
