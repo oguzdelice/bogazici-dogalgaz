@@ -155,7 +155,9 @@ function SatislarContent() {
             formatDateTR(s.saleDate),
             s.customerName,
             s.phone || "",
-            s.satisIsAdi || s.saleCode,
+            s.saleCode && s.satisIsAdi && !s.satisIsAdi.startsWith(s.saleCode)
+              ? `${s.saleCode} — ${s.satisIsAdi}`
+              : s.saleCode || s.satisIsAdi || "",
             s.ustasi || "",
             getStageDef(s.stageCode).label,
             s.igdasProjectCode || "",
@@ -452,7 +454,9 @@ function SatislarContent() {
 
                       <td className="px-4 py-3.5 align-middle">
                         <div className="font-medium text-slate-800">
-                          {s.satisIsAdi || s.saleCode || "-"}
+                          {s.saleCode && s.satisIsAdi && !s.satisIsAdi.startsWith(s.saleCode)
+                            ? `${s.saleCode} — ${s.satisIsAdi}`
+                            : s.saleCode || s.satisIsAdi || "-"}
                         </div>
                         <div className="text-xs text-slate-500">
                           {s.ustasi || "Usta atanmadı"} •{" "}

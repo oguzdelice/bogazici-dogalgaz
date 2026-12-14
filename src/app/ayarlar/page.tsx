@@ -565,10 +565,15 @@ function CatalogsTab() {
   const activeCatalogMeta =
     CORE_CATALOGS.find((c) => c.key === selectedKey) || CORE_CATALOGS[0];
 
-  const items = useMemo(
-    () => allCatalogs.filter((c) => c.catalogKey === selectedKey),
-    [allCatalogs, selectedKey]
-  );
+  const items = useMemo(() => {
+    const list = allCatalogs.filter((c) => c.catalogKey === selectedKey);
+    if (selectedKey === "satis_kodlari") {
+      return [...list].sort((a, b) =>
+        a.name.localeCompare(b.name, "tr", { numeric: true, sensitivity: "base" })
+      );
+    }
+    return list;
+  }, [allCatalogs, selectedKey]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();

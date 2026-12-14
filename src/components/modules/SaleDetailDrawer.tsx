@@ -288,8 +288,12 @@ export function SaleDetailDrawer({
   const [tab, setTab] = useState<DrawerTab>("musteri_odeme");
   const [saving, setSaving] = useState(false);
 
-  // Catalog job types (`satis_kodlari`)
+  // Catalog job types (`satis_kodlari`) — sorted numerically by code (code first)
   const jobTypeOptions = useMemo(() => {
+    const sortByCode = <T extends { code: string }>(arr: T[]) =>
+      [...arr].sort((a, b) =>
+        a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
+      );
     const fromCatalog = catalogs
       .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
       .map((c) => ({
@@ -297,12 +301,14 @@ export function SaleDetailDrawer({
         name: c.description ? `${c.name} — ${c.description}` : c.name,
         labelOnly: c.description || c.name,
       }));
-    if (fromCatalog.length > 0) return fromCatalog;
-    return DEFAULT_JOB_TYPES.map((j) => ({
-      code: j.code,
-      name: `${j.code} — ${j.name}`,
-      labelOnly: j.name,
-    }));
+    if (fromCatalog.length > 0) return sortByCode(fromCatalog);
+    return sortByCode(
+      DEFAULT_JOB_TYPES.map((j) => ({
+        code: j.code,
+        name: `${j.code} — ${j.name}`,
+        labelOnly: j.name,
+      }))
+    );
   }, [catalogs]);
 
   // Usta / Company options (prioritize Ustalar first)
