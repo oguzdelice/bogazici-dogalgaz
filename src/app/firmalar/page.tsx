@@ -8,6 +8,7 @@ import {
   Building2,
   Calendar,
   CreditCard,
+  FileSpreadsheet,
   FileText,
   History,
   Package,
@@ -18,7 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useGasPro } from "@/components/GasProContext";
+import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import type {
   AccountVoucher,
   CompanyRecord,
@@ -826,7 +827,7 @@ function FirmalarContent() {
           onClick={() => setHistoryTarget(null)}
         >
           <div
-            className="flex h-full w-full max-w-3xl flex-col bg-white shadow-2xl"
+            className="flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drawer Header */}
@@ -922,8 +923,8 @@ function FirmalarContent() {
                 [
                   {
                     id: "transfers",
-                    label: "Para Transferleri",
-                    count: activeHistory.transfers.length,
+                    label: "Cari Hesap Dökümü (Borç / Alacak)",
+                    count: activeHistory.transfers.length + activeHistory.stocks.length,
                     icon: ArrowRightLeft,
                   },
                   {
@@ -969,79 +970,271 @@ function FirmalarContent() {
 
             {/* Tab Content */}
             <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-              {historyTab === "transfers" && (
-                <div className="space-y-3">
-                  {activeHistory.transfers.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center text-sm text-slate-500">
-                      Bu firma / usta için kayıtlı para transferi veya ödeme hareketi bulunamadı.
-                    </div>
-                  ) : (
-                    activeHistory.transfers.map((v) => {
-                      const amount = Number(v.toplamTutar || v.tutar || 0);
-                      const isIncome = (v.fisTuru || "")
-                        .toLocaleLowerCase("tr-TR")
-                        .includes("tahsilat");
-                      return (
-                        <div
-                          key={v.id}
-                          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-violet-200"
+              {historyTab === "transfers" && (() => {
+                // 1) Çek / Senet / Ciro rows for this company
+                const instrumentRows = activeHistory.transfers.filter((v) => {
+                  const hay = `${v.fisTuru || ""} ${v.odemeCinsi || ""} ${v.aciklama || ""}`.toLocaleLowerCase("tr-TR");
+                  return hay.includes("çek") || hay.includes("cek") || hay.includes("senet") || hay.includes("ciro");
+                });
+                const instrumentTotal = instrumentRows.reduce(
+                  (sum, v) => sum + Number(v.toplamTutar || v.tutar || 0),
+                  0
+                );
+
+                // 2) Classic Cari Hesap Dökümü (chronological Borç | Alacak | Bakiye)
+                type LedgerRow = {
+                  key: string;
+                  fisNo: string;
+                  tarih: string;
+                  sortKey: string;
+                  hesapAdi: string;
+                  belgeNo: string;
+                  satisNo: string;
+                  aciklama: string;
+                  borc: number;
+                  alacak: number;
+                  bakiye: number;
+                };
+
+                const rawLedger: Omit<LedgerRow, "bakiye">[] = [];
+
+                for (const v of activeHistory.transfers) {
+                  const amt = Number(v.toplamTutar || v.tutar || 0);
+                  const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+                  const isAlacakSide =
+                    ft.includes("alacaklandırma") ||
+                    ft.includes("tahakkuk") ||
+                    ft.includes("tahsilat");
+                  rawLedger.push({
+                    key: `av-${v.id}`,
+                    fisNo: v.fisNo || String(v.id),
+                    tarih: formatDateTr(v.fisTarihi),
+                    sortKey: dateSortKey(v.fisTarihi),
+                    hesapAdi: v.borcluHesapAdi || v.alacakliHesapAdi || "Satıcılara Borçlar",
+                    belgeNo: v.belgeNo || v.makbuzNo || "",
+                    satisNo: v.satisNo || "",
+                    aciklama: v.aciklama || v.fisTuru || "Cari Hareket",
+                    borc: isAlacakSide ? 0 : amt,
+                    alacak: isAlacakSide ? amt : 0,
+                  });
+                }
+
+                for (const sv of activeHistory.stocks) {
+                  const amt = Number(sv.genelToplam || sv.tutar || 0);
+                  if (amt <= 0) continue;
+                  const ft = (sv.fisTipi || "").toLocaleLowerCase("tr-TR");
+                  const isPurchase = ft.includes("giriş") || ft.includes("alış");
+                  rawLedger.push({
+                    key: `sv-${sv.id}`,
+                    fisNo: sv.faturaNo || sv.irsaliyeNo || `STOK-${sv.id}`,
+                    tarih: formatDateTr(sv.tarih),
+                    sortKey: dateSortKey(sv.tarih),
+                    hesapAdi: "Satıcılara Borçlar",
+                    belgeNo: sv.faturaNo || sv.irsaliyeNo || "",
+                    satisNo: sv.projeNo || "",
+                    aciklama: sv.aciklama || sv.fisTipi || "Malzeme Hareketi",
+                    borc: isPurchase ? 0 : amt,
+                    alacak: isPurchase ? amt : 0,
+                  });
+                }
+
+                rawLedger.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
+                let running = 0;
+                let totalBorc = 0;
+                let totalAlacak = 0;
+                const ledgerRows: LedgerRow[] = rawLedger.map((r) => {
+                  totalBorc += r.borc;
+                  totalAlacak += r.alacak;
+                  running += r.borc - r.alacak;
+                  return { ...r, bakiye: running };
+                });
+
+                const fmtNum = (n: number) =>
+                  n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+                const exportCompanyLedger = () => {
+                  exportRowsToCsv(
+                    `cari-hesap-dokumu-${historyTarget.unvan.toLowerCase().replace(/\s+/g, "-")}`,
+                    ["Fiş No", "Tarih", "Hesap Adı", "Belge No", "Satış No", "Açıklama", "Borç", "Alacak", "Bakiye"],
+                    ledgerRows.map((r) => [
+                      r.fisNo,
+                      r.tarih,
+                      r.hesapAdi,
+                      r.belgeNo,
+                      r.satisNo,
+                      r.aciklama,
+                      r.borc,
+                      r.alacak,
+                      r.bakiye,
+                    ])
+                  );
+                  showToast("Cari Hesap Dökümü Excel (CSV) olarak indirildi.");
+                };
+
+                return (
+                  <div className="space-y-6">
+                    {/* Üst Tablo: Çek / Senet / Ciro Listesi */}
+                    {instrumentRows.length > 0 && (
+                      <div className="rounded-2xl border border-indigo-200/80 bg-white overflow-hidden shadow-2xs">
+                        <div className="flex items-center justify-between border-b border-indigo-100 bg-indigo-50/70 px-4 py-2.5">
+                          <h3 className="text-xs font-bold uppercase tracking-wide text-indigo-900">
+                            Çek / Senet / Ciro Kayıtları ({instrumentRows.length})
+                          </h3>
+                          <span className="text-xs font-bold text-indigo-800">
+                            Toplam: {fmtNum(instrumentTotal)} ₺
+                          </span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[680px] text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-100/80 font-semibold text-slate-600">
+                                <th className="px-3 py-2">Fiş No</th>
+                                <th className="px-3 py-2">Tarih</th>
+                                <th className="px-3 py-2">Ödeme Cinsi</th>
+                                <th className="px-3 py-2">Vade</th>
+                                <th className="px-3 py-2 text-right">Tutar</th>
+                                <th className="px-3 py-2">Ciro / Açıklama</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {instrumentRows.map((v) => {
+                                const amt = Number(v.toplamTutar || v.tutar || 0);
+                                const isCiro = `${v.fisTuru || ""} ${v.aciklama || ""}`.toLocaleLowerCase("tr-TR").includes("ciro");
+                                return (
+                                  <tr key={v.id} className="hover:bg-indigo-50/30">
+                                    <td className="px-3 py-2 font-mono text-slate-700">{v.fisNo}</td>
+                                    <td className="px-3 py-2 whitespace-nowrap">{formatDateTr(v.fisTarihi)}</td>
+                                    <td className="px-3 py-2 font-semibold text-slate-800">
+                                      {v.odemeCinsi || v.fisTuru}
+                                      {v.banka ? ` (${v.banka})` : ""}
+                                    </td>
+                                    <td className="px-3 py-2 whitespace-nowrap">{v.vade ? formatDateTr(v.vade) : "-"}</td>
+                                    <td className="px-3 py-2 text-right font-bold text-slate-900 whitespace-nowrap">
+                                      {fmtNum(amt)}
+                                    </td>
+                                    <td className="px-3 py-2 text-slate-600">
+                                      {isCiro ? "Cirodan — " : ""}
+                                      {v.aciklama || "-"}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                            <tfoot>
+                              <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold text-slate-900">
+                                <td colSpan={4} className="px-3 py-2 text-right">TOPLAM</td>
+                                <td className="px-3 py-2 text-right whitespace-nowrap">{fmtNum(instrumentTotal)} ₺</td>
+                                <td />
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Alt Ana Tablo: Cari Hesap Dökümü (Borç | Alacak | Bakiye) */}
+                    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/90 px-4 py-3">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Cari Hesap Dökümü — {historyTarget.unvan}
+                          </h3>
+                          <p className="text-[11px] text-slate-500">
+                            Toplam Borç: <strong className="text-slate-900">{fmtNum(totalBorc)} ₺</strong> •
+                            Toplam Alacak: <strong className="text-slate-900">{fmtNum(totalAlacak)} ₺</strong> •
+                            Net Bakiye:{" "}
+                            <strong className={running >= 0 ? "text-emerald-700" : "text-rose-700"}>
+                              {fmtNum(running)} ₺
+                            </strong>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={exportCompanyLedger}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span
-                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                    isIncome
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-rose-100 text-rose-800"
+                          <FileSpreadsheet className="h-3.5 w-3.5" />
+                          Excel (CSV)
+                        </button>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[780px] text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 bg-slate-50 font-bold text-slate-700">
+                              <th className="px-3 py-2.5">Fiş No</th>
+                              <th className="px-3 py-2.5">Tarih</th>
+                              <th className="px-3 py-2.5">Hesap Adı</th>
+                              <th className="px-3 py-2.5">Belge No</th>
+                              <th className="px-3 py-2.5">Satış No</th>
+                              <th className="px-3 py-2.5">Açıklama</th>
+                              <th className="px-3 py-2.5 text-right">Borç</th>
+                              <th className="px-3 py-2.5 text-right">Alacak</th>
+                              <th className="px-3 py-2.5 text-right">Bakiye</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {ledgerRows.length === 0 ? (
+                              <tr>
+                                <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-400">
+                                  Bu firma / usta için kayıtlı borç veya alacak hareketi bulunamadı.
+                                </td>
+                              </tr>
+                            ) : (
+                              ledgerRows.map((r) => (
+                                <tr key={r.key} className="hover:bg-violet-50/30">
+                                  <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">{r.fisNo}</td>
+                                  <td className="px-3 py-2 whitespace-nowrap text-slate-700">{r.tarih}</td>
+                                  <td className="px-3 py-2 text-slate-700 whitespace-nowrap">{r.hesapAdi}</td>
+                                  <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">{r.belgeNo || "-"}</td>
+                                  <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">{r.satisNo || "-"}</td>
+                                  <td className="px-3 py-2 text-slate-800">{r.aciklama}</td>
+                                  <td className="px-3 py-2 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                    {fmtNum(r.borc)}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-semibold text-slate-900 whitespace-nowrap">
+                                    {fmtNum(r.alacak)}
+                                  </td>
+                                  <td
+                                    className={`px-3 py-2 text-right font-bold whitespace-nowrap ${
+                                      r.bakiye >= 0 ? "text-emerald-700" : "text-rose-700"
+                                    }`}
+                                  >
+                                    {fmtNum(r.bakiye)}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                          {ledgerRows.length > 0 && (
+                            <tfoot>
+                              <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold text-slate-900">
+                                <td colSpan={6} className="px-3 py-2.5 text-right uppercase">
+                                  TOPLAM
+                                </td>
+                                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                  {fmtNum(totalBorc)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                  {fmtNum(totalAlacak)}
+                                </td>
+                                <td
+                                  className={`px-3 py-2.5 text-right whitespace-nowrap ${
+                                    running >= 0 ? "text-emerald-700" : "text-rose-700"
                                   }`}
                                 >
-                                  {v.fisTuru || "Cari Hareket"}
-                                </span>
-                                {v.odemeCinsi && (
-                                  <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                                    {v.odemeCinsi}
-                                  </span>
-                                )}
-                                {v.fisNo && (
-                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
-                                    <FileText className="h-3 w-3" />
-                                    {v.fisNo}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                <span className="inline-flex items-center gap-1">
-                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                                  {formatDateTr(v.fisTarihi)}
-                                </span>
-                                {v.alacakliHesapAdi && (
-                                  <span>Hesap: {v.alacakliHesapAdi}</span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="text-right">
-                              <div
-                                className={`text-base font-bold ${
-                                  isIncome ? "text-emerald-700" : "text-slate-900"
-                                }`}
-                              >
-                                {formatTRY(amount)}
-                              </div>
-                            </div>
-                          </div>
-                          {v.aciklama && (
-                            <p className="mt-2.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                              {v.aciklama}
-                            </p>
+                                  {fmtNum(running)}
+                                </td>
+                              </tr>
+                            </tfoot>
                           )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {historyTab === "stocks" && (
                 <div className="space-y-3">
