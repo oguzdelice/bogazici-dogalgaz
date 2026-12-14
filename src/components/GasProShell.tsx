@@ -273,13 +273,25 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                 }
               }
             }
-            const sidebarSteps = Array.from(stepMap.entries()).map(([stageKey, label]) => ({
-              stageKey,
-              label,
-              count: (data?.sales || []).filter(
-                (s) => !s.closed && !s.iptal && s.stageCode === stageKey
-              ).length,
-            }));
+            const getEffectiveStageCode = (s: Sale): number | null => {
+              if (s.stageName === "Tamamlandı") return null;
+              const stList = s.steps || [];
+              if (stList.length > 0) {
+                const firstIncomplete = stList.find((row) => !row.tamamlandi);
+                return firstIncomplete ? firstIncomplete.id : null;
+              }
+              return s.stageCode;
+            };
+
+            const sidebarSteps = Array.from(stepMap.entries())
+              .map(([stageKey, label]) => ({
+                stageKey,
+                label,
+                count: (data?.sales || []).filter(
+                  (s) => !s.closed && !s.iptal && getEffectiveStageCode(s) === stageKey
+                ).length,
+              }))
+              .filter((st) => st.count > 0);
 
             return (
               <div key={item.id} className="space-y-1">

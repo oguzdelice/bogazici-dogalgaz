@@ -12,7 +12,7 @@ import {
   getStageDef,
   normalizePaymentMethod,
 } from "@/components/modules/SaleDetailDrawer";
-import { getStepsForSaleCode } from "@/lib/gaspro-menus";
+import { getStepsForSaleCode, STANDARD_STEP_LIBRARY } from "@/lib/gaspro-menus";
 import type { Sale, SaleStepRow } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
@@ -80,13 +80,60 @@ function SatislarContent() {
     });
   }, [sales, closedFilter]);
 
+  const getEffectiveStage = (s: Sale): { code: number; label: string; allDone: boolean } => {
+    const stList = s.steps || [];
+    if (s.stageName === "Tamamlandı") {
+      return { code: s.stageCode, label: "Tamamlandı", allDone: true };
+    }
+    if (stList.length > 0) {
+      const firstIncomplete = stList.find((row) => !row.tamamlandi);
+      if (!firstIncomplete) {
+        return { code: stList[stList.length - 1].id, label: "Tamamlandı", allDone: true };
+      }
+      const known = ACTIVE_SALE_STAGES.find((st) => st.stageKey === firstIncomplete.id);
+      return {
+        code: firstIncomplete.id,
+        label: known ? known.label : firstIncomplete.isTanimi,
+        allDone: false,
+      };
+    }
+    const known = ACTIVE_SALE_STAGES.find((st) => st.stageKey === s.stageCode);
+    return {
+      code: s.stageCode,
+      label: known ? known.label : s.stageName || `Aşama ${s.stageCode}`,
+      allDone: false,
+    };
+  };
+
   const stageCounts = useMemo(() => {
     const map: Record<number, number> = {};
     for (const s of scopedByStatus) {
-      map[s.stageCode] = (map[s.stageCode] || 0) + 1;
+      const eff = getEffectiveStage(s);
+      if (!eff.allDone) {
+        map[eff.code] = (map[eff.code] || 0) + 1;
+      }
     }
     return map;
   }, [scopedByStatus]);
+
+  const visibleStagePills = useMemo(() => {
+    const pills = [...ACTIVE_SALE_STAGES];
+    const seen = new Set(pills.map((p) => p.stageKey));
+    for (const std of STANDARD_STEP_LIBRARY) {
+      if (!seen.has(std.stageKey) && (stageCounts[std.stageKey] || 0) > 0) {
+        seen.add(std.stageKey);
+        pills.push({
+          stageKey: std.stageKey,
+          label: std.label.replace(/\s*Tarihi$/i, ""),
+          fullLabel: std.label,
+          dept: std.dept,
+          badgeClass: "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100",
+          pillActiveClass: "border-indigo-600 bg-indigo-600 text-white shadow-xs",
+        });
+      }
+    }
+    return pills;
+  }, [stageCounts]);
 
   const activeJobCodeMeta = useMemo(() => {
     if (!kodParam) return null;
@@ -108,8 +155,11 @@ function SatislarContent() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedByStatus.filter((s) => {
-      if (stageFilter !== "all" && String(s.stageCode) !== stageFilter) {
-        return false;
+      if (stageFilter !== "all") {
+        const eff = getEffectiveStage(s);
+        if (eff.allDone || String(eff.code) !== stageFilter) {
+          return false;
+        }
       }
       if (kodParam) {
         const sc = (s.saleCode || "").trim();
@@ -478,7 +528,7 @@ function SatislarContent() {
             </span>
           </button>
 
-          {ACTIVE_SALE_STAGES.map((st) => {
+          {visibleStagePills.map((st) => {
             const active = stageFilter === String(st.stageKey);
             const count = stageCounts[st.stageKey] || 0;
             return (
@@ -600,17 +650,12 @@ function SatislarContent() {
               ) : (
                 paginatedSales.map((s) => {
                   const remaining = Math.max(0, s.totalAmount - s.paidAmount);
-                  const stDef = getStageDef(s.stageCode);
+                  const eff = getEffectiveStage(s);
+                  const stDef = getStageDef(eff.code);
                   const stepsList = s.steps || [];
                   const doneCount = stepsList.filter((st) => st.tamamlandi).length;
-                  const allStepsDone =
-                    s.stageName === "Tamamlandı" ||
-                    (stepsList.length > 0 && doneCount === stepsList.length);
-                  const currentStageLabel =
-                    ACTIVE_SALE_STAGES.find((st) => st.stageKey === s.stageCode)
-                      ?.label ||
-                    s.stageName ||
-                    `Aşama ${s.stageCode}`;
+                  const allStepsDone = eff.allDone;
+                  const currentStageLabel = eff.label;
                   const payMethod = normalizePaymentMethod(
                     s.odemeSekli || s.kabulOdemeSekli
                   );
