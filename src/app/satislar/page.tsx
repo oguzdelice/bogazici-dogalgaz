@@ -175,6 +175,42 @@ function SatislarContent() {
 
   const updateStage = async (id: number, newStageCode: number) => {
     const st = getStageDef(newStageCode);
+    const targetSale = (data?.sales || []).find((s) => s.id === id);
+
+    // Malzeme Sevk (stageKey=1) aktif olduğunda stok kontrolü + düşümü
+    if (newStageCode === 1 && targetSale && (targetSale.materials || []).length > 0) {
+      const stocks = data?.stocks || [];
+      const missing: string[] = [];
+      const bulkUpdates: Array<{ id: number; quantity: number }> = [];
+      for (const m of targetSale.materials || []) {
+        const reqQty = Math.max(1, Number(m.miktar) || 1);
+        const sc = stocks.find(
+          (s) =>
+            (m.stokKodu && s.code === m.stokKodu) ||
+            (s.name || "").trim().toLowerCase() === (m.adi || "").trim().toLowerCase()
+        );
+        if (!sc || (sc.quantity || 0) < reqQty) {
+          missing.push(`${m.adi || m.stokKodu} (Stokta ${sc?.quantity ?? 0})`);
+        } else {
+          const ex = bulkUpdates.find((b) => b.id === sc.id);
+          const cur = ex ? ex.quantity : sc.quantity;
+          if (ex) ex.quantity = Math.max(0, cur - reqQty);
+          else bulkUpdates.push({ id: sc.id, quantity: Math.max(0, cur - reqQty) });
+        }
+      }
+      if (missing.length > 0) {
+        showToast(`Stokta bu malzeme yok! (${missing.join(", ")})`);
+        return;
+      }
+      if (bulkUpdates.length > 0) {
+        await fetch("/api/gaspro/stocks", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bulkUpdates }),
+        });
+      }
+    }
+
     try {
       const res = await fetch("/api/gaspro/sales", {
         method: "PATCH",
@@ -190,7 +226,11 @@ function SatislarContent() {
         throw new Error(err.error || "Aşama güncellenemedi.");
       }
       await refresh();
-      showToast(`Aşama "${st.label}" olarak güncellendi.`);
+      showToast(
+        newStageCode === 1
+          ? `Aşama "Malzeme Sevk" oldu ve malzemeler stoktan düşüldü.`
+          : `Aşama "${st.label}" olarak güncellendi.`
+      );
     } catch (error) {
       showToast(
         error instanceof Error

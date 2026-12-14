@@ -483,6 +483,9 @@ export function SaleDetailDrawer({
   const [stockWarningBanner, setStockWarningBanner] = useState<string | null>(
     null
   );
+  const [dispatchStockAlert, setDispatchStockAlert] = useState<string | null>(
+    null
+  );
   const [newMat, setNewMat] = useState(() => ({
     stokKodu: "",
     adi: "",
@@ -811,10 +814,133 @@ export function SaleDetailDrawer({
     }
   };
 
-  // Toggle step completion + auto-advance to first INCOMPLETE stage (or 35 / Tamamlandı if all done)
+  // Toggle step completion + auto-advance to first INCOMPLETE stage (or last / Tamamlandı if all done)
+  // When "Malzeme Sevk" (id=1) is activated/completed, check stock and deduct 1 (or material qty) from stock!
   const toggleStep = async (index: number) => {
     const target = steps[index];
     const nextDone = !target.tamamlandi;
+    const isDispatchStep =
+      target.id === 1 || target.isTanimi.toLowerCase().includes("malzeme sevk");
+
+    if (isDispatchStep && nextDone) {
+      setDispatchStockAlert(null);
+      if (materials.length > 0) {
+        const missingItems: string[] = [];
+        const bulkUpdates: Array<{ id: number; quantity: number }> = [];
+        const lowAlerts: string[] = [];
+        const voucherLines: Array<{
+          id: number;
+          stokKodu: string;
+          stokAdi: string;
+          seriNo: string;
+          miktar: number;
+          birimFiyat: number;
+          iskontoOrani: number;
+          kdvOrani: number;
+          tutar: number;
+          kdvTutari: number;
+          toplamTutar: number;
+        }> = [];
+        let lineIdx = 1;
+
+        for (const m of materials) {
+          const reqQty = Math.max(1, Number(m.miktar) || 1);
+          const stockCard = stocks.find(
+            (s) =>
+              (m.stokKodu && s.code === m.stokKodu) ||
+              (s.name || "").trim().toLowerCase() === (m.adi || "").trim().toLowerCase()
+          );
+          if (!stockCard || (stockCard.quantity || 0) <= 0) {
+            missingItems.push(`${m.adi || m.stokKodu} (Stokta 0)`);
+          } else if ((stockCard.quantity || 0) < reqQty) {
+            missingItems.push(
+              `${m.adi || m.stokKodu} (Mevcut: ${stockCard.quantity}, Gerekli: ${reqQty})`
+            );
+          } else {
+            const existingPatch = bulkUpdates.find((b) => b.id === stockCard.id);
+            const currentQty = existingPatch ? existingPatch.quantity : stockCard.quantity;
+            const nextQty = Math.max(0, currentQty - reqQty);
+            if (existingPatch) {
+              existingPatch.quantity = nextQty;
+            } else {
+              bulkUpdates.push({ id: stockCard.id, quantity: nextQty });
+            }
+            if (nextQty <= 0) {
+              lowAlerts.push(`${stockCard.name} stoğu tükendi (0)`);
+            } else if (nextQty <= (stockCard.criticalQty || 5)) {
+              lowAlerts.push(`${stockCard.name} kritik seviyede (${nextQty})`);
+            }
+            const unitPrice = m.tutari || stockCard.unitPrice || 0;
+            const lineTotal = reqQty * unitPrice;
+            voucherLines.push({
+              id: lineIdx++,
+              stokKodu: stockCard.code,
+              stokAdi: stockCard.name,
+              seriNo: m.seriNo || "",
+              miktar: reqQty,
+              birimFiyat: unitPrice,
+              iskontoOrani: 0,
+              kdvOrani: stockCard.kdvOrani ?? 20,
+              tutar: lineTotal,
+              kdvTutari: Math.round(lineTotal * 0.2 * 100) / 100,
+              toplamTutar: Math.round(lineTotal * 1.2 * 100) / 100,
+            });
+          }
+        }
+
+        if (missingItems.length > 0) {
+          const alertMsg = `Stokta bu malzeme yok! (${missingItems.join(", ")}) — Stok girişi yapmadan malzeme sevki yapılamaz.`;
+          setDispatchStockAlert(alertMsg);
+          showToast(alertMsg);
+          return;
+        }
+
+        if (bulkUpdates.length > 0) {
+          try {
+            const patchRes = await fetch("/api/gaspro/stocks", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bulkUpdates }),
+            });
+            if (!patchRes.ok) throw new Error("Stok düşümü yapılamadı.");
+
+            const subTotal = voucherLines.reduce((acc, l) => acc + l.tutar, 0);
+            const kdvTotal = voucherLines.reduce((acc, l) => acc + l.kdvTutari, 0);
+            await fetch("/api/gaspro/stockVouchers", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                fisTipi: "Stok Çıkış Fişi",
+                depo: "GENEL DEPO",
+                tarih: todayISO(),
+                musteriAdi: selectedCustomer?.fullName || activeSale?.customerName || "",
+                projeNo: saleNo,
+                aciklama: `${saleNo} Malzeme Sevk otomatik stok çıkışı`,
+                lines: voucherLines,
+                tutar: subTotal,
+                iskonto: 0,
+                kdv: kdvTotal,
+                genelToplam: subTotal + kdvTotal,
+                createdAt: todayISO(),
+              }),
+            });
+
+            if (lowAlerts.length > 0) {
+              setDispatchStockAlert(
+                `Stoktan düşüldü! Dikkat: ${lowAlerts.join(" • ")}`
+              );
+              showToast(`Malzeme sevk edildi, stoktan düşüldü. Dikkat: ${lowAlerts[0]}`);
+            } else {
+              showToast("Malzeme sevk edildi ve stoktan otomatik düşüldü.");
+            }
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : "Stok düşümünde hata oluştu.");
+            return;
+          }
+        }
+      }
+    }
+
     const nextSteps = steps.map((row, idx) =>
       idx === index
         ? {
@@ -3153,6 +3279,24 @@ export function SaleDetailDrawer({
                   }}
                 />
               </div>
+
+              {dispatchStockAlert && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800"
+                >
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                  <span className="flex-1">{dispatchStockAlert}</span>
+                  <button
+                    type="button"
+                    onClick={() => setDispatchStockAlert(null)}
+                    aria-label="Uyarıyı kapat"
+                    className="rounded p-0.5 text-rose-500 hover:bg-rose-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
 
               <div className="space-y-2.5">
                 {steps.map((st, idx) => {
