@@ -405,16 +405,31 @@ function HesaplarContent() {
   // Summary metrics
   const summary = useMemo(() => {
     let nakitKasa = 0;
+    let kasaDebit = 0;
+    let kasaCredit = 0;
     let banka = 0;
+    let bankaDebit = 0;
+    let bankaCredit = 0;
     let musteriAlacak = 0;
     let ustaFirmaBorc = 0;
 
     for (const a of accounts) {
-      const net = (a.debit || 0) - (a.credit || 0);
-      if (a.type === "Kasa") nakitKasa += net;
-      else if (a.type === "Banka") banka += net;
-      else if (a.type === "Müşteri") musteriAlacak += net;
-      else if (a.type === "Firma/Usta") ustaFirmaBorc += (a.credit || 0) - (a.debit || 0);
+      const deb = a.debit || 0;
+      const cred = a.credit || 0;
+      const net = deb - cred;
+      if (a.type === "Kasa") {
+        nakitKasa += net;
+        kasaDebit += deb;
+        kasaCredit += cred;
+      } else if (a.type === "Banka") {
+        banka += net;
+        bankaDebit += deb;
+        bankaCredit += cred;
+      } else if (a.type === "Müşteri") {
+        musteriAlacak += net;
+      } else if (a.type === "Firma/Usta") {
+        ustaFirmaBorc += cred - deb;
+      }
     }
 
     let portfoyTutar = 0;
@@ -436,7 +451,11 @@ function HesaplarContent() {
 
     return {
       nakitKasa,
+      kasaDebit,
+      kasaCredit,
       banka,
+      bankaDebit,
+      bankaCredit,
       musteriAlacak,
       ustaFirmaBorc,
       portfoyTutar,
@@ -1244,7 +1263,7 @@ function HesaplarContent() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "kasa", label: `Kasa & Banka (${kasaBankAccounts.length})` },
+                { id: "kasa", label: "Kasa & Banka" },
                 { id: "cari", label: `Cari Hesaplar (${cariAccounts.length})` },
                 { id: "cek", label: `Çek & Senet / Ciro (${instrumentVouchers.length})` },
                 { id: "hareketler", label: `Tüm Hareketler (${vouchers.length})` },
@@ -1280,90 +1299,98 @@ function HesaplarContent() {
         {/* TAB 1: KASA & BANKA */}
         {activeTab === "kasa" && (
           <div className="space-y-6 p-5 sm:p-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {kasaBankAccounts.length === 0 ? (
-                <div className="col-span-full rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-500">
-                  Kayıtlı Kasa veya Banka hesabı bulunamadı.
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Tek Kasa Kartı */}
+              <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/50 to-white p-5 shadow-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                      Nakit
+                    </span>
+                    <h3 className="mt-2 text-lg font-bold text-slate-900">Kasa</h3>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                    <Wallet className="h-5 w-5" />
+                  </div>
                 </div>
-              ) : (
-                kasaBankAccounts.map((acc) => {
-                  const isKasa = acc.type === "Kasa";
-                  const net = (acc.debit || 0) - (acc.credit || 0);
-                  return (
-                    <div
-                      key={acc.id}
-                      className={`rounded-2xl border p-5 shadow-xs ${
-                        isKasa
-                          ? "border-emerald-200/80 bg-gradient-to-br from-emerald-50/50 to-white"
-                          : "border-blue-200/80 bg-gradient-to-br from-blue-50/50 to-white"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              isKasa
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-blue-100 text-blue-800"
-                            }`}
-                          >
-                            {acc.type} • {acc.code}
-                          </span>
-                          <h3 className="mt-2 text-base font-bold text-slate-900">{acc.name}</h3>
-                        </div>
-                        <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                            isKasa
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-blue-100 text-blue-700"
-                          }`}
-                        >
-                          {isKasa ? <Wallet className="h-5 w-5" /> : <Landmark className="h-5 w-5" />}
-                        </div>
-                      </div>
 
-                      <div className="mt-4 text-2xl font-bold text-slate-900">
-                        {formatCurrencyTR(net)}
-                      </div>
-                      <div className="mt-2 flex items-center gap-4 text-xs text-slate-500">
-                        <span>
-                          Giriş: <strong className="text-emerald-700">{formatCurrencyTR(acc.debit || 0)}</strong>
-                        </span>
-                        <span>
-                          Çıkış: <strong className="text-rose-700">{formatCurrencyTR(acc.credit || 0)}</strong>
-                        </span>
-                      </div>
+                <div className="mt-4 text-2xl font-bold text-slate-900">
+                  {formatCurrencyTR(summary.nakitKasa)}
+                </div>
+                <div className="mt-2 flex items-center gap-4 text-xs text-slate-500">
+                  <span>
+                    Giriş: <strong className="text-emerald-700">{formatCurrencyTR(summary.kasaDebit)}</strong>
+                  </span>
+                  <span>
+                    Çıkış: <strong className="text-rose-700">{formatCurrencyTR(summary.kasaCredit)}</strong>
+                  </span>
+                </div>
 
-                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
-                        <button
-                          type="button"
-                          onClick={() => openVoucherModal("Tahsilat Fişi")}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                        >
-                          <ArrowDownLeft className="h-3.5 w-3.5" />
-                          Tahsilat
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openVoucherModal("Ödeme Fişi")}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                        >
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                          Ödeme
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setLedgerAccount(acc)}
-                          className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                        >
-                          <FileText className="h-3.5 w-3.5" />
-                          Ekstre
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openVoucherModal("Tahsilat Fişi")}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <ArrowDownLeft className="h-3.5 w-3.5" />
+                    Tahsilat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openVoucherModal("Ödeme Fişi")}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    Ödeme
+                  </button>
+                </div>
+              </div>
+
+              {/* Tek Banka Kartı (banka adı olmadan) */}
+              <div className="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/50 to-white p-5 shadow-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                      Banka Hesabı
+                    </span>
+                    <h3 className="mt-2 text-lg font-bold text-slate-900">Banka</h3>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <Landmark className="h-5 w-5" />
+                  </div>
+                </div>
+
+                <div className="mt-4 text-2xl font-bold text-slate-900">
+                  {formatCurrencyTR(summary.banka)}
+                </div>
+                <div className="mt-2 flex items-center gap-4 text-xs text-slate-500">
+                  <span>
+                    Giriş: <strong className="text-emerald-700">{formatCurrencyTR(summary.bankaDebit)}</strong>
+                  </span>
+                  <span>
+                    Çıkış: <strong className="text-rose-700">{formatCurrencyTR(summary.bankaCredit)}</strong>
+                  </span>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => openVoucherModal("Tahsilat Fişi")}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                  >
+                    <ArrowDownLeft className="h-3.5 w-3.5" />
+                    Tahsilat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openVoucherModal("Ödeme Fişi")}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    Ödeme
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div>
