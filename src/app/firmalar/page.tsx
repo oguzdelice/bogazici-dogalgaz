@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import { formatPhoneTR } from "@/lib/input-format";
 import type {
   AccountVoucher,
   CompanyRecord,
@@ -757,10 +758,13 @@ function FirmalarContent() {
                     Cep Telefonu
                   </label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={14}
                     value={form.cepTel}
-                    onChange={(e) => setForm((prev) => ({ ...prev, cepTel: e.target.value }))}
-                    placeholder="05XX XXX XX XX"
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+                    onChange={(e) => setForm((prev) => ({ ...prev, cepTel: formatPhoneTR(e.target.value) }))}
+                    placeholder="0533 123 45 56"
+                    className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
 
@@ -769,10 +773,13 @@ function FirmalarContent() {
                     Sabit Telefon
                   </label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={14}
                     value={form.telefon}
-                    onChange={(e) => setForm((prev) => ({ ...prev, telefon: e.target.value }))}
-                    placeholder="0346 XXX XX XX"
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+                    onChange={(e) => setForm((prev) => ({ ...prev, telefon: formatPhoneTR(e.target.value) }))}
+                    placeholder="0346 123 45 56"
+                    className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
               </div>

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 import { getStepsForSaleCode } from "@/lib/gaspro-menus";
+import { formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
 import type {
   AccountItem,
   Customer,
@@ -1979,16 +1980,18 @@ export function SaleDetailDrawer({
                           T.C. Kimlik No
                         </label>
                         <input
+                          type="text"
+                          inputMode="numeric"
                           maxLength={11}
                           value={quickCust.tcKimlikNo}
                           onChange={(e) =>
                             setQuickCust((p) => ({
                               ...p,
-                              tcKimlikNo: e.target.value.replace(/\D/g, ""),
+                              tcKimlikNo: formatTcKimlik(e.target.value),
                             }))
                           }
-                          placeholder="11 haneli T.C. Kimlik No"
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm focus:border-blue-500 focus:outline-none"
+                          placeholder="11 haneli T.C."
+                          className="h-10 w-full max-w-[165px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -1996,15 +1999,18 @@ export function SaleDetailDrawer({
                           Cep Telefonu
                         </label>
                         <input
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={14}
                           value={quickCust.mobile}
                           onChange={(e) =>
                             setQuickCust((p) => ({
                               ...p,
-                              mobile: e.target.value,
+                              mobile: formatPhoneTR(e.target.value),
                             }))
                           }
-                          placeholder="05XX XXX XX XX"
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                          placeholder="0533 123 45 56"
+                          className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                         />
                       </div>
                       <div>
@@ -3457,13 +3463,15 @@ export function SaleDetailDrawer({
                       T.C. Kimlik No
                     </label>
                     <input
+                      type="text"
+                      inputMode="numeric"
                       maxLength={11}
                       value={invoiceTcKimlikNo}
                       onChange={(e) =>
-                        setInvoiceTcKimlikNo(e.target.value.replace(/\D/g, ""))
+                        setInvoiceTcKimlikNo(formatTcKimlik(e.target.value))
                       }
-                      placeholder="11 haneli T.C. Kimlik No"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm focus:border-blue-500 focus:outline-none"
+                      placeholder="11 haneli T.C."
+                      className="h-10 w-full max-w-[165px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -3471,10 +3479,13 @@ export function SaleDetailDrawer({
                       Telefon
                     </label>
                     <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={14}
                       value={invoicePhone}
-                      onChange={(e) => setInvoicePhone(e.target.value)}
-                      placeholder="05XX XXX XX XX"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                      onChange={(e) => setInvoicePhone(formatPhoneTR(e.target.value))}
+                      placeholder="0533 123 45 56"
+                      className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>

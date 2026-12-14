@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import { formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
 import type { AccountItem, Customer, CustomerAddress, Sale } from "@/types/gaspro";
 
 type DetailTab = "satislar" | "cari" | "adresler";
@@ -943,10 +944,13 @@ function MusterilerContent() {
                   Cep Tel
                 </label>
                 <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={14}
                   value={form.mobile}
-                  onChange={(e) => setForm({ ...form, mobile: e.target.value })}
-                  placeholder="05XX XXX XX XX"
-                  className={inputCls}
+                  onChange={(e) => setForm({ ...form, mobile: formatPhoneTR(e.target.value) })}
+                  placeholder="0533 123 45 56"
+                  className={`${inputCls} max-w-[180px] font-mono tracking-wide`}
                 />
               </div>
 
@@ -955,10 +959,13 @@ function MusterilerContent() {
                   İş Tel
                 </label>
                 <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={14}
                   value={form.isTel}
-                  onChange={(e) => setForm({ ...form, isTel: e.target.value })}
-                  placeholder="0346 XXX XX XX"
-                  className={inputCls}
+                  onChange={(e) => setForm({ ...form, isTel: formatPhoneTR(e.target.value) })}
+                  placeholder="0346 123 45 56"
+                  className={`${inputCls} max-w-[180px] font-mono tracking-wide`}
                 />
               </div>
 
@@ -991,10 +998,13 @@ function MusterilerContent() {
                   T.C. Kimlik No
                 </label>
                 <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={11}
                   value={form.tcKimlikNo}
-                  onChange={(e) => setForm({ ...form, tcKimlikNo: e.target.value })}
-                  placeholder="11 haneli T.C. Kimlik No"
-                  className={`${inputCls} font-mono`}
+                  onChange={(e) => setForm({ ...form, tcKimlikNo: formatTcKimlik(e.target.value) })}
+                  placeholder="11 haneli T.C."
+                  className={`${inputCls} max-w-[165px] font-mono tracking-wide`}
                 />
               </div>
 
