@@ -9,6 +9,7 @@ import {
   SaleDetailDrawer,
   formatDateTR,
   getStageDef,
+  normalizePaymentMethod,
 } from "@/components/modules/SaleDetailDrawer";
 import type { Sale } from "@/types/gaspro";
 
@@ -410,6 +411,14 @@ function SatislarContent() {
                 paginatedSales.map((s) => {
                   const remaining = Math.max(0, s.totalAmount - s.paidAmount);
                   const stDef = getStageDef(s.stageCode);
+                  const stepsList = s.steps || [];
+                  const doneCount = stepsList.filter((st) => st.tamamlandi).length;
+                  const allStepsDone =
+                    s.stageName === "Tamamlandı" ||
+                    (stepsList.length >= 6 && doneCount === stepsList.length);
+                  const payMethod = normalizePaymentMethod(
+                    s.odemeSekli || s.kabulOdemeSekli
+                  );
                   return (
                     <tr
                       key={s.id}
@@ -446,7 +455,10 @@ function SatislarContent() {
                           {s.satisIsAdi || s.saleCode || "-"}
                         </div>
                         <div className="text-xs text-slate-500">
-                          {s.ustasi || "Usta atanmadı"}
+                          {s.ustasi || "Usta atanmadı"} •{" "}
+                          <span className="font-semibold text-slate-600">
+                            {payMethod}
+                          </span>
                         </div>
                       </td>
 
@@ -454,46 +466,71 @@ function SatislarContent() {
                         className="px-4 py-3.5 align-middle whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <select
-                          aria-label={`${s.saleNo} aşaması`}
-                          value={s.stageCode}
-                          onChange={(e) =>
-                            updateStage(s.id, Number(e.target.value))
-                          }
-                          className={`h-8 rounded-full border px-3 text-xs font-semibold focus:outline-none ${stDef.badgeClass}`}
-                        >
-                          {!ACTIVE_SALE_STAGES.some(
-                            (st) => st.stageKey === s.stageCode
-                          ) && (
-                            <option value={s.stageCode}>
-                              {s.stageName || `Aşama ${s.stageCode}`}
-                            </option>
+                        <div className="flex flex-col items-start gap-1">
+                          <div className="flex items-center gap-1.5">
+                            {allStepsDone ? (
+                              <span className="inline-flex h-8 items-center rounded-full border border-emerald-300 bg-emerald-100 px-3 text-xs font-bold text-emerald-800">
+                                Tamamlandı (6/6)
+                              </span>
+                            ) : (
+                              <select
+                                aria-label={`${s.saleNo} aşaması`}
+                                value={s.stageCode}
+                                onChange={(e) =>
+                                  updateStage(s.id, Number(e.target.value))
+                                }
+                                className={`h-8 rounded-full border px-3 text-xs font-bold focus:outline-none ${stDef.badgeClass}`}
+                              >
+                                {!ACTIVE_SALE_STAGES.some(
+                                  (st) => st.stageKey === s.stageCode
+                                ) && (
+                                  <option value={s.stageCode}>
+                                    {s.stageName || `Aşama ${s.stageCode}`}
+                                  </option>
+                                )}
+                                {ACTIVE_SALE_STAGES.map((st) => (
+                                  <option
+                                    key={st.stageKey}
+                                    value={st.stageKey}
+                                    className="bg-white text-slate-900"
+                                  >
+                                    {st.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                          {!allStepsDone && stepsList.length > 0 && (
+                            <span className="pl-1 text-[11px] font-medium text-slate-500">
+                              SİDAŞ: {doneCount}/{stepsList.length} tamamlandı
+                            </span>
                           )}
-                          {ACTIVE_SALE_STAGES.map((st) => (
-                            <option
-                              key={st.stageKey}
-                              value={st.stageKey}
-                              className="bg-white text-slate-900"
-                            >
-                              {st.label}
-                            </option>
-                          ))}
-                        </select>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
                         <div className="font-bold text-slate-900">
                           {s.totalAmount.toLocaleString("tr-TR")} ₺
                         </div>
-                        <div
-                          className={`text-xs font-semibold ${
-                            remaining > 0 ? "text-rose-600" : "text-emerald-600"
-                          }`}
-                        >
-                          {remaining > 0
-                            ? `Kalan: ${remaining.toLocaleString("tr-TR")} ₺`
-                            : "0 ₺ (Ödendi)"}
-                        </div>
+                        {s.totalAmount <= 0 && s.paidAmount <= 0 ? (
+                          <div className="text-xs font-medium text-slate-400">
+                            Tutar girilmedi
+                          </div>
+                        ) : remaining > 0 ? (
+                          <div className="text-xs font-semibold text-rose-600">
+                            Kalan: {remaining.toLocaleString("tr-TR")} ₺
+                            {s.paidAmount > 0 && (
+                              <span className="ml-1 font-normal text-emerald-700">
+                                (Ödenen: {s.paidAmount.toLocaleString("tr-TR")}{" "}
+                                ₺)
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="text-xs font-semibold text-emerald-600">
+                            Ödendi ({s.paidAmount.toLocaleString("tr-TR")} ₺)
+                          </div>
+                        )}
                       </td>
 
                       <td

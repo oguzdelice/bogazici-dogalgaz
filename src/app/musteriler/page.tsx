@@ -54,13 +54,33 @@ const EMPTY_FORM: CustomerFormState = {
   notes: "",
 };
 
-const PAYMENT_METHODS = [
-  "PEŞİN",
-  "KREDİ KARTI",
-  "HAVALE / EFT",
-  "SENET",
-  "ÇEK",
-] as const;
+const PAYMENT_METHODS = ["Peşin", "Senet"] as const;
+
+function parseTurkishNumber(raw: string | number): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+  const cleaned = raw.replace(/[₺\s]/g, "").replace(/TL$/i, "").trim();
+  if (!cleaned) return NaN;
+  const hasDot = cleaned.includes(".");
+  const hasComma = cleaned.includes(",");
+  let normalized = cleaned;
+  if (hasDot && hasComma) {
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = cleaned.split(",");
+    normalized = parts.length > 2 ? cleaned.replace(/,/g, "") : cleaned.replace(",", ".");
+  } else if (hasDot) {
+    const parts = cleaned.split(".");
+    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
+      normalized = cleaned.replace(/\./g, "");
+    }
+  }
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : NaN;
+}
 
 function formatDateTR(val?: string): string {
   if (!val) return "-";
@@ -126,8 +146,8 @@ function MusterilerContent() {
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [collectionSaving, setCollectionSaving] = useState(false);
   const [collectionForm, setCollectionForm] = useState({
-    tutar: 0,
-    odemeCinsi: "PEŞİN" as string,
+    tutar: "",
+    odemeCinsi: "Peşin" as string,
     satisId: "" as string,
     fisTarihi: new Date().toISOString().slice(0, 10),
     aciklama: "",
@@ -367,8 +387,8 @@ function MusterilerContent() {
       : customerTotals.remaining;
 
     setCollectionForm({
-      tutar: suggestedAmount,
-      odemeCinsi: "PEŞİN",
+      tutar: suggestedAmount > 0 ? Math.round(suggestedAmount).toLocaleString("tr-TR") : "",
+      odemeCinsi: "Peşin",
       satisId: defaultSale ? String(defaultSale.id) : "",
       fisTarihi: new Date().toISOString().slice(0, 10),
       aciklama: defaultSale
@@ -381,17 +401,17 @@ function MusterilerContent() {
   const submitCollection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer) return;
-    const amount = Number(collectionForm.tutar);
+    const amount = parseTurkishNumber(collectionForm.tutar);
     if (!Number.isFinite(amount) || amount <= 0) {
       showToast("Lütfen geçerli bir tahsilat tutarı girin.");
       return;
     }
 
     const linkedSale = collectionForm.satisId
-      ? customerSales.find((s) => s.id === Number(collectionForm.satisId))
+      ? allSales.find((s) => s.id === Number(collectionForm.satisId))
       : undefined;
 
-    const isCash = collectionForm.odemeCinsi === "PEŞİN";
+    const isCash = collectionForm.odemeCinsi.toLocaleLowerCase("tr-TR") === "peşin";
     const fisNo = `THS-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
 
     setCollectionSaving(true);
@@ -419,7 +439,8 @@ function MusterilerContent() {
       if (!voucherRes.ok) throw new Error("Tahsilat fişi kaydedilemedi");
 
       if (linkedSale) {
-        const nextPaid = (linkedSale.paidAmount || 0) + amount;
+        const currentPaid = Number(linkedSale.paidAmount) || 0;
+        const nextPaid = Math.round((currentPaid + amount) * 100) / 100;
         const saleRes = await fetch("/api/gaspro/sales", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -1090,17 +1111,23 @@ function MusterilerContent() {
                   Tahsilat Tutarı (₺) <span className="text-rose-500">*</span>
                 </label>
                 <input
-                  type="number"
-                  min={1}
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
                   required
-                  value={collectionForm.tutar || ""}
+                  value={collectionForm.tutar}
                   onChange={(e) =>
-                    setCollectionForm({ ...collectionForm, tutar: Number(e.target.value) })
+                    setCollectionForm({ ...collectionForm, tutar: e.target.value })
                   }
-                  placeholder="0"
+                  placeholder="Örn: 8.000"
                   className={inputCls}
                 />
+                {collectionForm.tutar.trim() &&
+                  Number.isFinite(parseTurkishNumber(collectionForm.tutar)) &&
+                  parseTurkishNumber(collectionForm.tutar) > 0 && (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                      Tahsilat: {formatMoney(parseTurkishNumber(collectionForm.tutar))}
+                    </p>
+                  )}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

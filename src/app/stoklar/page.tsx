@@ -24,6 +24,7 @@ import type { StockItem } from "@/types/gaspro";
 type MainTab = "kartlar" | "fisler";
 type ModalMode = "product" | "movement";
 type MovementType = "Stok GİRİŞ Fişi" | "Stok ÇIKIŞ Fişi";
+type StockAlertFilter = "all" | "out_of_stock" | "critical" | "low_all";
 
 interface ProductFormState {
   id: number | null;
@@ -97,7 +98,7 @@ function StoklarContent() {
     tabParam === "fisler" ? "fisler" : "kartlar"
   );
   const [search, setSearch] = useState("");
-  const [onlyCritical, setOnlyCritical] = useState(false);
+  const [alertFilter, setAlertFilter] = useState<StockAlertFilter>("all");
   const [stockPage, setStockPage] = useState(1);
   const [voucherPage, setVoucherPage] = useState(1);
 
@@ -124,19 +125,26 @@ function StoklarContent() {
 
   // Summary metrics
   const summary = useMemo(() => {
-    let criticalCount = 0;
+    let outOfStockCount = 0;
+    let criticalOnlyCount = 0;
     let totalValue = 0;
     for (const s of stocks) {
-      if ((s.quantity || 0) <= (s.criticalQty || 0)) {
-        criticalCount += 1;
+      const qty = s.quantity || 0;
+      const crit = s.criticalQty || 0;
+      if (qty <= 0) {
+        outOfStockCount += 1;
+      } else if (qty <= crit) {
+        criticalOnlyCount += 1;
       }
-      const qty = Math.max(0, s.quantity || 0);
+      const positiveQty = Math.max(0, qty);
       const price = s.unitPrice || s.sonAlisFiyati || 0;
-      totalValue += qty * price;
+      totalValue += positiveQty * price;
     }
     return {
       totalProducts: stocks.length,
-      criticalCount,
+      outOfStockCount,
+      criticalOnlyCount,
+      criticalCount: outOfStockCount + criticalOnlyCount,
       totalValue,
     };
   }, [stocks]);
@@ -152,7 +160,11 @@ function StoklarContent() {
   const filteredStocks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return stocks.filter((s) => {
-      if (onlyCritical && (s.quantity || 0) > (s.criticalQty || 0)) return false;
+      const qty = s.quantity || 0;
+      const crit = s.criticalQty || 0;
+      if (alertFilter === "out_of_stock" && qty > 0) return false;
+      if (alertFilter === "critical" && !(qty > 0 && qty <= crit)) return false;
+      if (alertFilter === "low_all" && qty > crit) return false;
       if (!q) return true;
       return (
         (s.code || "").toLowerCase().includes(q) ||
@@ -161,7 +173,7 @@ function StoklarContent() {
         (s.unit || "").toLowerCase().includes(q)
       );
     });
-  }, [stocks, search, onlyCritical]);
+  }, [stocks, search, alertFilter]);
 
   const stockTotalPages = Math.max(1, Math.ceil(filteredStocks.length / PAGE_SIZE));
   const currentStockPage = Math.min(stockPage, stockTotalPages);
@@ -340,11 +352,21 @@ function StoklarContent() {
     }
 
     const isEntry = movementForm.fisTipi === "Stok GİRİŞ Fişi";
+    const currentQty = selectedMovementStock.quantity || 0;
+    if (!isEntry) {
+      if (currentQty <= 0) {
+        showToast("Bu ürün stokta yok! Stok çıkışı yapılamaz.");
+        return;
+      }
+      if (qty > currentQty) {
+        showToast(`Yetersiz stok! Mevcut stok: ${currentQty} ${selectedMovementStock.unit}`);
+        return;
+      }
+    }
+
     const unitPrice = Math.max(0, Number(movementForm.birimFiyat) || 0);
     const total = Math.round(qty * unitPrice);
-    const nextQty = isEntry
-      ? (selectedMovementStock.quantity || 0) + qty
-      : Math.max(0, (selectedMovementStock.quantity || 0) - qty);
+    const nextQty = isEntry ? currentQty + qty : Math.max(0, currentQty - qty);
 
     setSaving(true);
     try {
@@ -398,9 +420,17 @@ function StoklarContent() {
 
       await refresh();
       setModalOpen(false);
-      showToast(
-        `${selectedMovementStock.name}: ${isEntry ? "+" : "-"}${qty} ${selectedMovementStock.unit} işlendi (Yeni stok: ${nextQty}).`
-      );
+      if (!isEntry && nextQty <= 0) {
+        showToast(`Dikkat: ${selectedMovementStock.name} stoğu tükendi!`);
+      } else if (!isEntry && nextQty <= (selectedMovementStock.criticalQty || 0)) {
+        showToast(
+          `Dikkat: ${selectedMovementStock.name} kritik stok seviyesinin altına düştü! (Kalan: ${nextQty} ${selectedMovementStock.unit})`
+        );
+      } else {
+        showToast(
+          `${selectedMovementStock.name}: ${isEntry ? "+" : "-"}${qty} ${selectedMovementStock.unit} işlendi (Yeni stok: ${nextQty}).`
+        );
+      }
     } catch {
       showToast("Stok hareketi kaydedilirken bir hata oluştu.");
     } finally {
@@ -462,10 +492,23 @@ function StoklarContent() {
   const inputCls =
     "h-10 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-colors";
 
+  const isExitMovement = movementForm.fisTipi === "Stok ÇIKIŞ Fişi";
+  const selectedCurrentQty = selectedMovementStock ? selectedMovementStock.quantity || 0 : 0;
+  const requestedMovementQty = Number(movementForm.miktar) || 0;
+  const isSelectedOutOfStock = Boolean(
+    selectedMovementStock && isExitMovement && selectedCurrentQty <= 0
+  );
+  const isInsufficientStock = Boolean(
+    selectedMovementStock &&
+      isExitMovement &&
+      selectedCurrentQty > 0 &&
+      requestedMovementQty > selectedCurrentQty
+  );
+
   const previewNewQty = selectedMovementStock
     ? movementForm.fisTipi === "Stok GİRİŞ Fişi"
-      ? (selectedMovementStock.quantity || 0) + (Number(movementForm.miktar) || 0)
-      : Math.max(0, (selectedMovementStock.quantity || 0) - (Number(movementForm.miktar) || 0))
+      ? selectedCurrentQty + requestedMovementQty
+      : Math.max(0, selectedCurrentQty - requestedMovementQty)
     : 0;
 
   return (
@@ -503,6 +546,99 @@ function StoklarContent() {
         </div>
       </div>
 
+      {/* Stokta Yok & Kritik Stok Uyarı Şeridi */}
+      {(summary.outOfStockCount > 0 || summary.criticalOnlyCount > 0) && (
+        <div
+          className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
+            summary.outOfStockCount > 0
+              ? "border-rose-300 bg-gradient-to-r from-rose-50 via-rose-50/70 to-amber-50/70"
+              : "border-amber-300 bg-gradient-to-r from-amber-50 via-amber-50/70 to-white"
+          }`}
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                summary.outOfStockCount > 0
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-amber-500 text-white shadow-xs"
+              }`}
+            >
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-slate-900">
+                Stok Uyarı Şeridi
+              </div>
+              <p className="mt-0.5 text-xs text-slate-700">
+                {summary.outOfStockCount > 0 && (
+                  <strong className="text-rose-700">
+                    {summary.outOfStockCount} ürün stokta yok
+                  </strong>
+                )}
+                {summary.outOfStockCount > 0 && summary.criticalOnlyCount > 0 && " • "}
+                {summary.criticalOnlyCount > 0 && (
+                  <strong className="text-amber-800">
+                    {summary.criticalOnlyCount} ürün kritik seviyede
+                  </strong>
+                )}
+                . Filtrelemek için aşağıdaki etiketlere tıklayın.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {summary.outOfStockCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("kartlar");
+                  setAlertFilter((prev) =>
+                    prev === "out_of_stock" ? "all" : "out_of_stock"
+                  );
+                  setStockPage(1);
+                }}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                  alertFilter === "out_of_stock"
+                    ? "bg-rose-700 text-white shadow-xs ring-2 ring-rose-400/50"
+                    : "bg-rose-600 text-white hover:bg-rose-700"
+                }`}
+              >
+                STOKTA YOK ({summary.outOfStockCount})
+              </button>
+            )}
+            {summary.criticalOnlyCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab("kartlar");
+                  setAlertFilter((prev) => (prev === "critical" ? "all" : "critical"));
+                  setStockPage(1);
+                }}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
+                  alertFilter === "critical"
+                    ? "border-amber-600 bg-amber-600 text-white shadow-xs ring-2 ring-amber-400/50"
+                    : "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200"
+                }`}
+              >
+                KRİTİK STOK ({summary.criticalOnlyCount})
+              </button>
+            )}
+            {alertFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAlertFilter("all");
+                  setStockPage(1);
+                }}
+                className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" /> Tümü
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 3 Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white p-5 shadow-xs flex items-center gap-4">
@@ -521,11 +657,11 @@ function StoklarContent() {
           type="button"
           onClick={() => {
             setActiveTab("kartlar");
-            setOnlyCritical((v) => !v);
+            setAlertFilter((v) => (v === "low_all" ? "all" : "low_all"));
             setStockPage(1);
           }}
           className={`rounded-2xl border border-t-4 border-t-rose-500 p-5 shadow-xs flex items-center gap-4 text-left transition-colors ${
-            onlyCritical
+            alertFilter !== "all"
               ? "border-rose-300 bg-rose-50/90"
               : "border-rose-200/70 bg-gradient-to-b from-rose-50/40 to-white hover:border-rose-300"
           }`}
@@ -618,14 +754,14 @@ function StoklarContent() {
               <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 select-none">
                 <input
                   type="checkbox"
-                  checked={onlyCritical}
+                  checked={alertFilter !== "all"}
                   onChange={(e) => {
-                    setOnlyCritical(e.target.checked);
+                    setAlertFilter(e.target.checked ? "low_all" : "all");
                     setStockPage(1);
                   }}
                   className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
                 />
-                <span>Sadece Kritik Stoklar</span>
+                <span>Sadece Kritik / Tükenenler</span>
               </label>
             )}
           </div>
@@ -652,17 +788,31 @@ function StoklarContent() {
                   {paginatedStocks.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">
-                        {onlyCritical
-                          ? "Kritik seviyede ürün bulunmuyor."
-                          : "Kriterlere uygun ürün bulunamadı."}
+                        {alertFilter === "out_of_stock"
+                          ? "Stokta olmayan ürün bulunmuyor."
+                          : alertFilter === "critical" || alertFilter === "low_all"
+                            ? "Kritik seviyede ürün bulunmuyor."
+                            : "Kriterlere uygun ürün bulunamadı."}
                       </td>
                     </tr>
                   ) : (
                     paginatedStocks.map((s) => {
-                      const isCritical = (s.quantity || 0) <= (s.criticalQty || 0);
+                      const qty = s.quantity || 0;
+                      const crit = s.criticalQty || 0;
+                      const isOutOfStock = qty <= 0;
+                      const isCritical = qty > 0 && qty <= crit;
                       const purchasePrice = s.sonAlisFiyati ?? s.ortalamaAlisFiyati ?? 0;
                       return (
-                        <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                        <tr
+                          key={s.id}
+                          className={`transition-colors ${
+                            isOutOfStock
+                              ? "bg-rose-50/35 hover:bg-rose-50/60"
+                              : isCritical
+                                ? "bg-amber-50/25 hover:bg-amber-50/50"
+                                : "hover:bg-slate-50/80"
+                          }`}
+                        >
                           <td className="px-5 py-3.5 font-mono text-xs font-semibold text-slate-500 whitespace-nowrap">
                             {s.code}
                           </td>
@@ -678,20 +828,29 @@ function StoklarContent() {
                             {s.unit || "ADET"}
                           </td>
                           <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                                isCritical
-                                  ? "bg-rose-50 text-rose-700 border border-rose-200/80"
-                                  : "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                              }`}
-                            >
-                              {s.quantity}
-                              {isCritical && (
-                                <span className="font-normal text-rose-500">
-                                  / min {s.criticalQty}
+                            {isOutOfStock ? (
+                              <div className="inline-flex flex-col items-center gap-0.5">
+                                <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white shadow-xs">
+                                  STOKTA YOK
                                 </span>
-                              )}
-                            </span>
+                                <span className="text-[11px] font-semibold text-rose-600">
+                                  {qty} / min {crit}
+                                </span>
+                              </div>
+                            ) : isCritical ? (
+                              <div className="inline-flex flex-col items-center gap-0.5">
+                                <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-amber-900">
+                                  KRİTİK
+                                </span>
+                                <span className="text-[11px] font-semibold text-amber-700">
+                                  {qty} / min {crit}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+                                {qty}
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3.5 text-right text-slate-600 whitespace-nowrap">
                             {formatMoney(purchasePrice)}
@@ -1139,13 +1298,44 @@ function StoklarContent() {
                     className={inputCls}
                   >
                     <option value="">Ürün seçiniz...</option>
-                    {stocks.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.code} — {s.name} (Mevcut: {s.quantity} {s.unit})
-                      </option>
-                    ))}
+                    {stocks.map((s) => {
+                      const q = s.quantity || 0;
+                      const tag =
+                        q <= 0
+                          ? " [STOKTA YOK]"
+                          : q <= (s.criticalQty || 0)
+                            ? " [KRİTİK]"
+                            : "";
+                      return (
+                        <option key={s.id} value={s.id}>
+                          {s.code} — {s.name} (Mevcut: {q} {s.unit}){tag}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
+
+                {isSelectedOutOfStock && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-800">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <div>
+                      <div>Bu ürün stokta yok!</div>
+                      <div className="mt-0.5 font-normal text-rose-700">
+                        Mevcut stok 0 olduğu için stok çıkışı yapılamaz. Önce stok girişi yapınız.
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isInsufficientStock && selectedMovementStock && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-800">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <div>
+                      Yetersiz stok! Mevcut stok: {selectedCurrentQty}{" "}
+                      {selectedMovementStock.unit}
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                   <div>
@@ -1233,7 +1423,12 @@ function StoklarContent() {
                   </button>
                   <button
                     type="submit"
-                    disabled={saving || !selectedMovementStock}
+                    disabled={
+                      saving ||
+                      !selectedMovementStock ||
+                      isSelectedOutOfStock ||
+                      isInsufficientStock
+                    }
                     className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-5 text-sm font-semibold text-white shadow-xs disabled:opacity-60 ${
                       movementForm.fisTipi === "Stok GİRİŞ Fişi"
                         ? "bg-emerald-600 hover:bg-emerald-700"

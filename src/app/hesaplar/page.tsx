@@ -28,7 +28,33 @@ type VoucherKind =
   | "Ödeme Fişi"
   | "Usta Hakedişi Ödemesi";
 
-const PAYMENT_METHODS = ["Peşin", "Kredi Kartı", "Havale / EFT", "Senet"];
+const PAYMENT_METHODS = ["Peşin", "Senet"] as const;
+
+function parseTurkishNumber(raw: string | number): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
+  const cleaned = raw.replace(/[₺\s]/g, "").replace(/TL$/i, "").trim();
+  if (!cleaned) return NaN;
+  const hasDot = cleaned.includes(".");
+  const hasComma = cleaned.includes(",");
+  let normalized = cleaned;
+  if (hasDot && hasComma) {
+    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
+      normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = cleaned.split(",");
+    normalized = parts.length > 2 ? cleaned.replace(/,/g, "") : cleaned.replace(",", ".");
+  } else if (hasDot) {
+    const parts = cleaned.split(".");
+    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
+      normalized = cleaned.replace(/\./g, "");
+    }
+  }
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : NaN;
+}
 
 interface VoucherFormState {
   fisTuru: VoucherKind;
@@ -196,19 +222,7 @@ function HesaplarContent() {
   const customers = useMemo(() => data?.customers || [], [data?.customers]);
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
 
-  const paymentOptions = useMemo(() => {
-    const catalogMethods = (data?.catalogs || [])
-      .filter((c) => c.catalogKey === "odeme_cinsleri" && c.active !== false)
-      .map((c) => c.name.trim())
-      .filter(Boolean);
-    const merged = [...PAYMENT_METHODS];
-    for (const m of catalogMethods) {
-      if (!merged.some((x) => x.toLocaleLowerCase("tr-TR") === m.toLocaleLowerCase("tr-TR"))) {
-        merged.push(m);
-      }
-    }
-    return merged;
-  }, [data?.catalogs]);
+  const paymentOptions = PAYMENT_METHODS;
 
   const counterpartySuggestions = useMemo(() => {
     const set = new Set<string>();
@@ -323,7 +337,7 @@ function HesaplarContent() {
 
   const handleSaveVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numericAmount = Number(form.tutar);
+    const numericAmount = parseTurkishNumber(form.tutar);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       showToast("Lütfen geçerli bir tutar giriniz.");
       return;
@@ -966,15 +980,19 @@ function HesaplarContent() {
                   Tutar (₺) *
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="decimal"
                   required
-                  min="0.01"
-                  step="any"
                   value={form.tutar}
                   onChange={(e) => setForm((prev) => ({ ...prev, tutar: e.target.value }))}
-                  placeholder="0,00"
+                  placeholder="Örn: 48.000"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-blue-500"
                 />
+                {form.tutar.trim() && Number.isFinite(parseTurkishNumber(form.tutar)) && parseTurkishNumber(form.tutar) > 0 && (
+                  <p className="mt-1 text-xs font-medium text-teal-700">
+                    Tutar: {formatCurrencyTR(parseTurkishNumber(form.tutar))}
+                  </p>
+                )}
               </div>
 
               <div>

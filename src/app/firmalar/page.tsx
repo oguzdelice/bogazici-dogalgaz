@@ -3,8 +3,14 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  ArrowRightLeft,
+  Briefcase,
   Building2,
+  Calendar,
   CreditCard,
+  FileText,
+  History,
+  Package,
   Pencil,
   Phone,
   Plus,
@@ -13,11 +19,27 @@ import {
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
-import type { CompanyRecord } from "@/types/gaspro";
+import type {
+  AccountVoucher,
+  CompanyRecord,
+  Sale,
+  StockVoucher,
+} from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
 
 type CompanyFilter = "all" | "usta" | "satici" | "diger";
+type HistoryTab = "transfers" | "stocks" | "sales";
+
+interface CompanyHistory {
+  transfers: AccountVoucher[];
+  stocks: StockVoucher[];
+  sales: Sale[];
+  totalTransferAmount: number;
+  totalStockAmount: number;
+  totalSalesAmount: number;
+  totalCount: number;
+}
 
 const EMPTY_FORM = {
   id: null as number | null,
@@ -33,10 +55,108 @@ const EMPTY_FORM = {
   aciklama: "",
 };
 
-const PAYMENT_METHODS = ["Peşin", "Havale / EFT", "Kredi Kartı", "Senet"];
+const PAYMENT_METHODS = ["Peşin", "Senet"];
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeTr(value: string | undefined | null): string {
+  return (value || "").trim().toLocaleLowerCase("tr-TR");
+}
+
+function formatTRY(amount: number | undefined | null): string {
+  const num = Number(amount || 0);
+  return `${(Number.isFinite(num) ? num : 0).toLocaleString("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ₺`;
+}
+
+function formatDateTr(raw: string | undefined | null): string {
+  if (!raw) return "-";
+  const trimmed = raw.trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[3]}.${isoMatch[2]}.${isoMatch[1]}`;
+  }
+  return trimmed;
+}
+
+function dateSortKey(raw: string | undefined | null): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  const trMatch = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(trimmed);
+  if (trMatch) {
+    return `${trMatch[3]}-${trMatch[2]}-${trMatch[1]}`;
+  }
+  return trimmed;
+}
+
+function matchesCompanyName(field: string | undefined | null, targetNorm: string): boolean {
+  if (!targetNorm) return false;
+  const norm = normalizeTr(field);
+  if (!norm) return false;
+  if (norm === targetNorm) return true;
+  if (targetNorm.length >= 2 && norm.includes(targetNorm)) return true;
+  return false;
+}
+
+function buildCompanyHistory(
+  company: CompanyRecord,
+  accountVouchers: AccountVoucher[],
+  stockVouchers: StockVoucher[],
+  salesList: Sale[]
+): CompanyHistory {
+  const targetNorm = normalizeTr(company.unvan);
+
+  const transfers = targetNorm
+    ? accountVouchers
+        .filter(
+          (v) =>
+            matchesCompanyName(v.firmaAdi, targetNorm) ||
+            matchesCompanyName(v.aciklama, targetNorm) ||
+            normalizeTr(v.borcluHesapAdi) === targetNorm ||
+            normalizeTr(v.alacakliHesapAdi) === targetNorm
+        )
+        .sort((a, b) => dateSortKey(b.fisTarihi).localeCompare(dateSortKey(a.fisTarihi)))
+    : [];
+
+  const stocks = targetNorm
+    ? stockVouchers
+        .filter(
+          (v) =>
+            matchesCompanyName(v.firmaAdi, targetNorm) ||
+            matchesCompanyName(v.ustasi, targetNorm)
+        )
+        .sort((a, b) => dateSortKey(b.tarih).localeCompare(dateSortKey(a.tarih)))
+    : [];
+
+  const sales = targetNorm
+    ? salesList
+        .filter((s) => matchesCompanyName(s.ustasi, targetNorm))
+        .sort((a, b) => dateSortKey(b.saleDate).localeCompare(dateSortKey(a.saleDate)))
+    : [];
+
+  const totalTransferAmount = transfers.reduce(
+    (sum, v) => sum + Number(v.toplamTutar || v.tutar || 0),
+    0
+  );
+  const totalStockAmount = stocks.reduce(
+    (sum, v) => sum + Number(v.genelToplam || v.tutar || 0),
+    0
+  );
+  const totalSalesAmount = sales.reduce((sum, s) => sum + Number(s.totalAmount || 0), 0);
+
+  return {
+    transfers,
+    stocks,
+    sales,
+    totalTransferAmount,
+    totalStockAmount,
+    totalSalesAmount,
+    totalCount: transfers.length + stocks.length + sales.length,
+  };
 }
 
 function classifyCompanyType(firmaTipi: string): "usta" | "satici" | "diger" {
@@ -94,6 +214,8 @@ function FirmalarContent() {
   const { data, refresh, showToast, confirmDelete } = useGasPro();
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
+  const stockVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
+  const sales = useMemo(() => data?.sales || [], [data?.sales]);
 
   const [query, setQuery] = useState(araParam);
   const [typeFilter, setTypeFilter] = useState<CompanyFilter>("all");
@@ -120,18 +242,23 @@ function FirmalarContent() {
   const [payNote, setPayNote] = useState("");
   const [savingPayment, setSavingPayment] = useState(false);
 
+  // Company History Drawer / Modal
+  const [historyTarget, setHistoryTarget] = useState<CompanyRecord | null>(null);
+  const [historyTab, setHistoryTab] = useState<HistoryTab>("transfers");
+
   // Close modals on Escape
   useEffect(() => {
-    if (!companyModalOpen && !payTarget) return;
+    if (!companyModalOpen && !payTarget && !historyTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (payTarget) setPayTarget(null);
         else if (companyModalOpen) setCompanyModalOpen(false);
+        else if (historyTarget) setHistoryTarget(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [companyModalOpen, payTarget]);
+  }, [companyModalOpen, payTarget, historyTarget]);
 
   const filteredCompanies = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr-TR");
@@ -155,6 +282,28 @@ function FirmalarContent() {
       filteredCompanies.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
     [filteredCompanies, currentPage]
   );
+
+  const pageHistoryCounts = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const c of paginatedCompanies) {
+      map.set(c.id, buildCompanyHistory(c, vouchers, stockVouchers, sales).totalCount);
+    }
+    return map;
+  }, [paginatedCompanies, vouchers, stockVouchers, sales]);
+
+  const activeHistory = useMemo(() => {
+    if (!historyTarget) return null;
+    return buildCompanyHistory(historyTarget, vouchers, stockVouchers, sales);
+  }, [historyTarget, vouchers, stockVouchers, sales]);
+
+  const openHistoryDrawer = (c: CompanyRecord) => {
+    const hist = buildCompanyHistory(c, vouchers, stockVouchers, sales);
+    if (hist.transfers.length > 0) setHistoryTab("transfers");
+    else if (hist.stocks.length > 0) setHistoryTab("stocks");
+    else if (hist.sales.length > 0) setHistoryTab("sales");
+    else setHistoryTab("transfers");
+    setHistoryTarget(c);
+  };
 
   const openCreateModal = () => {
     setForm(EMPTY_FORM);
@@ -267,8 +416,8 @@ function FirmalarContent() {
           fisTarihi: payDate || todayIso(),
           borcluHesapKodu: "320.01",
           borcluHesapAdi: payTarget.unvan,
-          alacakliHesapKodu: isCash ? "100.01" : "102.01",
-          alacakliHesapAdi: isCash ? "Merkez TL Kasası" : "Banka Hesabı",
+          alacakliHesapKodu: isCash ? "100.01" : "321.01",
+          alacakliHesapAdi: isCash ? "Merkez TL Kasası" : "Borç Senetleri",
           firmaAdi: payTarget.unvan,
           musteriAdi: "",
           odemeCinsi: payMethod,
@@ -403,10 +552,28 @@ function FirmalarContent() {
               ) : (
                 paginatedCompanies.map((c) => {
                   const phone = c.cepTel || c.telefon || "-";
+                  const historyCount = pageHistoryCounts.get(c.id) || 0;
                   return (
-                    <tr key={c.id} className="transition-colors hover:bg-slate-50/80">
+                    <tr
+                      key={c.id}
+                      onClick={() => openHistoryDrawer(c)}
+                      className="cursor-pointer transition-colors hover:bg-violet-50/40"
+                    >
                       <td className="px-5 py-3.5">
-                        <div className="font-semibold text-slate-900">{c.unvan}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-slate-900">{c.unvan}</span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              historyCount > 0
+                                ? "bg-violet-100 text-violet-800"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                            title="Geçmiş işlem sayısı"
+                          >
+                            <History className="h-3 w-3" />
+                            {historyCount} hareket
+                          </span>
+                        </div>
                         {c.kod && <div className="text-xs font-mono text-slate-400">{c.kod}</div>}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
@@ -435,7 +602,18 @@ function FirmalarContent() {
                         {c.adres || "-"}
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div
+                          className="inline-flex items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openHistoryDrawer(c)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-violet-50 px-3 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-100"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                            Geçmiş / Hareketler
+                          </button>
                           <button
                             type="button"
                             onClick={() => openPayModal(c)}
@@ -641,10 +819,385 @@ function FirmalarContent() {
         </div>
       )}
 
+      {/* COMPANY / USTA HISTORY DRAWER */}
+      {historyTarget && activeHistory && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs"
+          onClick={() => setHistoryTarget(null)}
+        >
+          <div
+            className="flex h-full w-full max-w-3xl flex-col bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drawer Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-violet-50/80 to-white px-5 py-4 sm:px-6">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="truncate text-lg font-bold text-slate-900 sm:text-xl">
+                    {historyTarget.unvan}
+                  </h2>
+                  <span
+                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getTypeBadgeStyle(
+                      historyTarget.firmaTipi
+                    )}`}
+                  >
+                    {historyTarget.firmaTipi || "Diğer"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Firma / Usta Cari &amp; İşlem Geçmişi
+                  {historyTarget.kod ? ` • ${historyTarget.kod}` : ""}
+                  {historyTarget.yetkili ? ` • Yetkili: ${historyTarget.yetkili}` : ""}
+                  {historyTarget.cepTel || historyTarget.telefon
+                    ? ` • ${historyTarget.cepTel || historyTarget.telefon}`
+                    : ""}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openPayModal(historyTarget)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  Ödeme Yap
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryTarget(null)}
+                  aria-label="Geçmiş panelini kapat"
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Summary Cards */}
+            <div className="grid grid-cols-1 gap-3 border-b border-slate-200/80 bg-slate-50/70 px-5 py-4 sm:grid-cols-3 sm:px-6">
+              <div className="rounded-xl border border-emerald-200/80 bg-white p-3.5 shadow-2xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
+                  <ArrowRightLeft className="h-4 w-4" />
+                  Toplam Para Transferi
+                </div>
+                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                  {formatTRY(activeHistory.totalTransferAmount)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  {activeHistory.transfers.length} ödeme / tahsilat / transfer
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-sky-200/80 bg-white p-3.5 shadow-2xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-sky-700">
+                  <Package className="h-4 w-4" />
+                  Toplam Alış / Stok Fişi
+                </div>
+                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                  {formatTRY(activeHistory.totalStockAmount)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  {activeHistory.stocks.length} stok giriş / çıkış fişi
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-200/80 bg-white p-3.5 shadow-2xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-amber-700">
+                  <Briefcase className="h-4 w-4" />
+                  Üstlendiği İş Sayısı
+                </div>
+                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                  {activeHistory.sales.length} İş
+                </div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  Toplam hacim: {formatTRY(activeHistory.totalSalesAmount)}
+                </div>
+              </div>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-5 py-2.5 sm:px-6">
+              {(
+                [
+                  {
+                    id: "transfers",
+                    label: "Para Transferleri",
+                    count: activeHistory.transfers.length,
+                    icon: ArrowRightLeft,
+                  },
+                  {
+                    id: "stocks",
+                    label: "Alış / Satış Fişleri",
+                    count: activeHistory.stocks.length,
+                    icon: Package,
+                  },
+                  {
+                    id: "sales",
+                    label: "İşler",
+                    count: activeHistory.sales.length,
+                    icon: Briefcase,
+                  },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = historyTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHistoryTab(tab.id)}
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                      active
+                        ? "bg-violet-600 text-white shadow-xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                        active ? "bg-white/20 text-white" : "bg-white text-slate-700"
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tab Content */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {historyTab === "transfers" && (
+                <div className="space-y-3">
+                  {activeHistory.transfers.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center text-sm text-slate-500">
+                      Bu firma / usta için kayıtlı para transferi veya ödeme hareketi bulunamadı.
+                    </div>
+                  ) : (
+                    activeHistory.transfers.map((v) => {
+                      const amount = Number(v.toplamTutar || v.tutar || 0);
+                      const isIncome = (v.fisTuru || "")
+                        .toLocaleLowerCase("tr-TR")
+                        .includes("tahsilat");
+                      return (
+                        <div
+                          key={v.id}
+                          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-violet-200"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                    isIncome
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-rose-100 text-rose-800"
+                                  }`}
+                                >
+                                  {v.fisTuru || "Cari Hareket"}
+                                </span>
+                                {v.odemeCinsi && (
+                                  <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                                    {v.odemeCinsi}
+                                  </span>
+                                )}
+                                {v.fisNo && (
+                                  <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-500">
+                                    <FileText className="h-3 w-3" />
+                                    {v.fisNo}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                                  {formatDateTr(v.fisTarihi)}
+                                </span>
+                                {v.alacakliHesapAdi && (
+                                  <span>Hesap: {v.alacakliHesapAdi}</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <div
+                                className={`text-base font-bold ${
+                                  isIncome ? "text-emerald-700" : "text-slate-900"
+                                }`}
+                              >
+                                {formatTRY(amount)}
+                              </div>
+                            </div>
+                          </div>
+                          {v.aciklama && (
+                            <p className="mt-2.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                              {v.aciklama}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {historyTab === "stocks" && (
+                <div className="space-y-3">
+                  {activeHistory.stocks.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center text-sm text-slate-500">
+                      Bu firma / usta için kayıtlı malzeme alış veya satış fişi bulunamadı.
+                    </div>
+                  ) : (
+                    activeHistory.stocks.map((sv) => {
+                      const docNo =
+                        sv.faturaNo || sv.irsaliyeNo || sv.siparisNo || `STOK-#${sv.id}`;
+                      const isEntry = (sv.fisTipi || "")
+                        .toLocaleLowerCase("tr-TR")
+                        .includes("giriş");
+                      const lineCount = sv.lines?.length || 0;
+                      return (
+                        <div
+                          key={sv.id}
+                          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-sky-200"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                    isEntry
+                                      ? "bg-sky-100 text-sky-800"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  {sv.fisTipi}
+                                </span>
+                                <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-600">
+                                  <FileText className="h-3 w-3 text-slate-400" />
+                                  {docNo}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                                  {formatDateTr(sv.tarih)}
+                                </span>
+                                {sv.depo && <span>Depo: {sv.depo}</span>}
+                                {lineCount > 0 && <span>{lineCount} kalem</span>}
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <div className="text-base font-bold text-slate-900">
+                                {formatTRY(sv.genelToplam || sv.tutar)}
+                              </div>
+                              {sv.kdv > 0 && (
+                                <div className="text-[11px] text-slate-400">
+                                  KDV: {formatTRY(sv.kdv)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          {sv.aciklama && (
+                            <p className="mt-2.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                              {sv.aciklama}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {historyTab === "sales" && (
+                <div className="space-y-3">
+                  {activeHistory.sales.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center text-sm text-slate-500">
+                      Bu firma / ustanın üstlendiği proje veya satış kaydı bulunamadı.
+                    </div>
+                  ) : (
+                    activeHistory.sales.map((s) => {
+                      const statusLabel = s.iptal
+                        ? "İptal"
+                        : s.closed
+                          ? "Tamamlandı"
+                          : s.beklemede
+                            ? "Beklemede"
+                            : "Devam Ediyor";
+                      const statusCls = s.iptal
+                        ? "bg-rose-100 text-rose-800"
+                        : s.closed
+                          ? "bg-emerald-100 text-emerald-800"
+                          : s.beklemede
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-blue-100 text-blue-800";
+                      return (
+                        <div
+                          key={s.id}
+                          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition hover:border-amber-200"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-slate-900">
+                                  {s.customerName || "Müşteri"}
+                                </span>
+                                {s.saleNo && (
+                                  <span className="font-mono text-xs text-slate-400">
+                                    #{s.saleNo}
+                                  </span>
+                                )}
+                                <span
+                                  className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}`}
+                                >
+                                  {statusLabel}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1">
+                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                                  {formatDateTr(s.saleDate)}
+                                </span>
+                                {s.stageName && (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
+                                    {s.stageName}
+                                  </span>
+                                )}
+                                {(s.satisIsAdi || s.neighborhood) && (
+                                  <span>{s.satisIsAdi || s.neighborhood}</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              <div className="text-base font-bold text-slate-900">
+                                {formatTRY(s.totalAmount)}
+                              </div>
+                              {s.paidAmount > 0 && (
+                                <div className="text-[11px] text-emerald-600">
+                                  Tahsil: {formatTRY(s.paidAmount)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* QUICK PAYMENT MODAL */}
       {payTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
           onClick={() => setPayTarget(null)}
         >
           <div
