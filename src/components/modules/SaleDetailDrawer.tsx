@@ -15,10 +15,12 @@ import {
   Save,
   Trash2,
   UserPlus,
+  Wrench,
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 import type {
+  AccountItem,
   Customer,
   Sale,
   SaleMaterialRow,
@@ -102,7 +104,12 @@ const DEFAULT_JOB_TYPES = [
 export const PAYMENT_METHODS = ["Peşin", "Senet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-type DrawerTab = "musteri_odeme" | "malzeme" | "adimlar" | "fatura";
+type DrawerTab =
+  | "borclandirma_odeme"
+  | "usta"
+  | "malzeme"
+  | "adimlar"
+  | "fatura";
 
 export function normalizePaymentMethod(val?: string | null): PaymentMethod {
   if (!val) return "Peşin";
@@ -200,6 +207,18 @@ function nextCustomerCode(codes: string[]): string {
   return `MST-${maxNum + 1}`;
 }
 
+function nextCustomerAccountCode(accounts: AccountItem[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /^120\.(\d+)$/.exec((acc.code || "").trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `120.${String(maxNum + 1).padStart(3, "0")}`;
+}
+
 export function getStageDef(stageCode: number): ActiveStageDef {
   return (
     ACTIVE_SALE_STAGES.find((s) => s.stageKey === stageCode) ||
@@ -275,6 +294,7 @@ export function SaleDetailDrawer({
   const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
   const catalogs = useMemo(() => data?.catalogs || [], [data?.catalogs]);
+  const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const accountVouchers = useMemo(
     () => data?.accountVouchers || [],
     [data?.accountVouchers]
@@ -284,8 +304,8 @@ export function SaleDetailDrawer({
   const [activeSale, setActiveSale] = useState<Sale | null>(sale);
   const isNew = activeSale === null;
 
-  // DEFAULT FIRST TAB: 1. Müşteri & Ödeme
-  const [tab, setTab] = useState<DrawerTab>("musteri_odeme");
+  // DEFAULT FIRST TAB: 1. Borçlandırma & Ödeme
+  const [tab, setTab] = useState<DrawerTab>("borclandirma_odeme");
   const [saving, setSaving] = useState(false);
 
   // Catalog job types (`satis_kodlari`) — sorted numerically by code (code first)
@@ -341,6 +361,12 @@ export function SaleDetailDrawer({
     sale?.satisIsAdi || jobTypeOptions[0]?.labelOnly || "Kombi + Montaj + Proje"
   );
   const [ustasi, setUstasi] = useState(sale?.ustasi || "");
+  const [ustaHakedis, setUstaHakedis] = useState<number>(
+    sale?.dahiliGider || 0
+  );
+  const [ustaHakedisStr, setUstaHakedisStr] = useState<string>(() =>
+    formatAmountInput(sale?.dahiliGider || 0)
+  );
   const [igdasProjectCode, setIgdasProjectCode] = useState(
     sale?.igdasProjectCode || ""
   );
@@ -350,8 +376,13 @@ export function SaleDetailDrawer({
   const [anlasmaTarihi, setAnlasmaTarihi] = useState(
     sale?.anlasmaTarihi || sale?.saleDate || todayISO()
   );
+  const [imalatBaslangic, setImalatBaslangic] = useState(
+    sale?.imalatBaslangic || ""
+  );
+  const [imalatBitis, setImalatBitis] = useState(sale?.imalatBitis || "");
   const [notes, setNotes] = useState(sale?.notes || "");
   const [closed, setClosed] = useState(sale?.closed || false);
+  const [chargeToAccount, setChargeToAccount] = useState<boolean>(true);
 
   // Inline "+ Hızlı Müşteri Ekle" state
   const [showQuickCustomer, setShowQuickCustomer] = useState(false);
@@ -430,9 +461,7 @@ export function SaleDetailDrawer({
   const [malMaliyeti, setMalMaliyeti] = useState<number>(
     sale?.malMaliyeti || 0
   );
-  const [ekGider, setEkGider] = useState<number>(
-    (sale?.dahiliGider || 0) + (sale?.hariciGider || 0)
-  );
+  const [ekGider, setEkGider] = useState<number>(sale?.hariciGider || 0);
 
   // TAB 3: İş Adımları (SİDAŞ)
   const [steps, setSteps] = useState<SaleStepRow[]>(() =>
@@ -538,7 +567,14 @@ export function SaleDetailDrawer({
   const matGrand = Math.round(matSubtotal + matKdv);
   const effectiveTotalAmount = totalAmount > 0 ? totalAmount : matGrand;
   const remainingAmount = Math.max(0, effectiveTotalAmount - paidAmount);
-  const netProfit = effectiveTotalAmount - malMaliyeti - ekGider;
+  const netProfit = effectiveTotalAmount - malMaliyeti - ustaHakedis - ekGider;
+  const hasDebitVoucher = useMemo(
+    () =>
+      saleVouchers.some((v) =>
+        (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
+      ),
+    [saleVouchers]
+  );
   const completedStepsCount = steps.filter((s) => s.tamamlandi).length;
   const allStepsCompleted =
     steps.length > 0 && completedStepsCount === steps.length;
@@ -620,6 +656,11 @@ export function SaleDetailDrawer({
     setPesinatTutar(parseAmount(raw));
   };
 
+  const handleUstaHakedisInputChange = (raw: string) => {
+    setUstaHakedisStr(raw);
+    setUstaHakedis(parseAmount(raw));
+  };
+
   // Inline "+ Hızlı Müşteri Ekle"
   const handleQuickCustomerSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -659,6 +700,38 @@ export function SaleDetailDrawer({
         throw new Error(err.error || "Müşteri eklenemedi.");
       }
       const json = (await res.json()) as { item?: Customer };
+
+      // Otomatik Cari Hesap Oluşturma (Hızlı Müşteri Ekle)
+      const savedName = (json.item?.fullName || payload.fullName || "").trim();
+      let accountCreated = false;
+      const hasExistingAccount = accounts.some(
+        (a) =>
+          (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
+          savedName.toLocaleLowerCase("tr-TR")
+      );
+      if (!hasExistingAccount && savedName) {
+        try {
+          const accRes = await fetch("/api/gaspro/accounts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "Müşteri",
+              code: nextCustomerAccountCode(accounts),
+              name: savedName,
+              debit: 0,
+              credit: 0,
+              currency: "TRY",
+              aktif: true,
+            }),
+          });
+          if (accRes.ok) {
+            accountCreated = true;
+          }
+        } catch {
+          // Non-blocking auto account creation
+        }
+      }
+
       await refresh();
       if (json.item?.id) {
         setCustomerId(json.item.id);
@@ -676,7 +749,11 @@ export function SaleDetailDrawer({
         aboneNo: "",
       });
       setShowQuickCustomer(false);
-      showToast(`"${payload.fullName}" eklendi ve seçildi.`);
+      showToast(
+        accountCreated
+          ? `"${payload.fullName}" ve cari hesap kartı oluşturuldu, seçildi.`
+          : `"${payload.fullName}" eklendi ve seçildi.`
+      );
     } catch (error) {
       showToast(
         error instanceof Error
@@ -889,9 +966,11 @@ export function SaleDetailDrawer({
 
     if (!cust && !activeSale) {
       showToast("Lütfen bir müşteri seçin veya hızlı müşteri ekleyin.");
-      setTab("musteri_odeme");
+      setTab("borclandirma_odeme");
       return null;
     }
+
+    const wasNew = !activeSale;
 
     const stDef = getStageDef(stageCode);
     const resolvedStageName = allStepsCompleted
@@ -936,6 +1015,8 @@ export function SaleDetailDrawer({
       satisIsAdi,
       saleDate: anlasmaTarihi || todayISO(),
       anlasmaTarihi: anlasmaTarihi || todayISO(),
+      imalatBaslangic,
+      imalatBitis,
       ustasi,
       aboneNo: aboneNo.trim(),
       igdasProjectCode: igdasProjectCode.trim(),
@@ -960,8 +1041,8 @@ export function SaleDetailDrawer({
       pesinat: pesinatTutar,
       taksitSayisi,
       malMaliyeti,
-      dahiliGider: ekGider,
-      hariciGider: 0,
+      dahiliGider: ustaHakedis,
+      hariciGider: ekGider,
       salesperson:
         activeSale?.salesperson || currentUser?.fullName || "Yönetici",
       closed,
@@ -985,6 +1066,42 @@ export function SaleDetailDrawer({
       setSaleNo(saved.saleNo);
       setTotalAmount(saved.totalAmount);
       setTotalAmountStr(formatAmountInput(saved.totalAmount));
+
+      // Yeni işte "Kaydederken cariye borçlandır" açık ise Borçlandırma Fişi oluştur
+      if (wasNew && chargeToAccount && finalTotal > 0) {
+        try {
+          const customerNameForVoucher =
+            saved.customerName || cust?.fullName || "Müşteri";
+          const customerAccount = accounts.find(
+            (a) =>
+              (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
+              customerNameForVoucher.trim().toLocaleLowerCase("tr-TR")
+          );
+          await fetch("/api/gaspro/accountVouchers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fisTuru: "Borçlandırma Fişi",
+              fisNo: `BRC-${Date.now().toString().slice(-6)}`,
+              fisTarihi: anlasmaTarihi || todayISO(),
+              borcluHesapKodu: customerAccount?.code || "120.01",
+              borcluHesapAdi: customerNameForVoucher,
+              alacakliHesapKodu: "600.01",
+              alacakliHesapAdi: "Yurtiçi Satışlar",
+              musteriAdi: customerNameForVoucher,
+              satisNo: saved.saleNo,
+              odemeCinsi: paymentMethod,
+              tutar: finalTotal,
+              kdvTutari: 0,
+              toplamTutar: finalTotal,
+              aciklama: `${saved.saleNo} — ${satisIsAdi || saleCode} müşteri borçlandırma`,
+              createdAt: new Date().toISOString(),
+            }),
+          });
+        } catch {
+          // Non-blocking debit voucher creation
+        }
+      }
     }
 
     // If customer's T.C. Kimlik No was edited in Fatura tab, sync it back to customer card
@@ -1580,28 +1697,33 @@ export function SaleDetailDrawer({
           </div>
         </div>
 
-        {/* 4 Navigation Tabs — Gerçek İş Sırası: Para/Ödeme EN BAŞTA! */}
+        {/* 5 Net Adımlı Satış Prosedürü */}
         <div className="flex gap-1.5 overflow-x-auto border-b border-blue-100 bg-gradient-to-r from-blue-50/70 via-slate-50 to-white px-5 py-2.5 sm:px-6">
           {(
             [
               {
-                id: "musteri_odeme",
-                label: "1. Müşteri & Ödeme",
+                id: "borclandirma_odeme",
+                label: "1. Borçlandırma & Ödeme",
                 icon: Banknote,
               },
               {
+                id: "usta",
+                label: "2. Usta Tanımlama",
+                icon: Wrench,
+              },
+              {
                 id: "malzeme",
-                label: `2. Malzeme & Stok (${materials.length})`,
+                label: `3. Malzemeler & Stok (${materials.length})`,
                 icon: Package,
               },
               {
                 id: "adimlar",
-                label: `3. İş Adımları (SİDAŞ ${completedStepsCount}/6)`,
+                label: `4. Satış Adımları (${completedStepsCount}/6)`,
                 icon: ClipboardList,
               },
               {
                 id: "fatura",
-                label: "4. Fatura & PDF",
+                label: "5. Fatura & PDF",
                 icon: FileText,
               },
             ] as const
@@ -1628,8 +1750,8 @@ export function SaleDetailDrawer({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
-          {/* TAB 1: 1. MÜŞTERİ & ÖDEME (VARSAYILAN İLK SEKME) */}
-          {tab === "musteri_odeme" && (
+          {/* TAB 1: 1. BORÇLANDIRMA & ÖDEME (VARSAYILAN İLK SEKME) */}
+          {tab === "borclandirma_odeme" && (
             <div className="space-y-5">
               {/* Customer Selection Card */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
@@ -1840,12 +1962,12 @@ export function SaleDetailDrawer({
                 )}
               </div>
 
-              {/* Job Type, Usta & Date Card */}
+              {/* Job Type Card */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
                 <h3 className="text-sm font-bold text-[#0f294a]">
-                  İş Tipi, Usta &amp; Tarih
+                  İş Tipi &amp; Satış Kodu
                 </h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       İş Tipi (Satış Kodu)
@@ -1873,66 +1995,6 @@ export function SaleDetailDrawer({
 
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Usta / Tesisat Ekibi
-                    </label>
-                    <select
-                      aria-label="Usta seçimi"
-                      value={ustasi}
-                      onChange={(e) => setUstasi(e.target.value)}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                    >
-                      <option value="">Usta seçilmedi</option>
-                      {ustasi &&
-                        !ustaOptions.some((u) => u.unvan === ustasi) && (
-                          <option value={ustasi}>{ustasi}</option>
-                        )}
-                      {ustaOptions.map((u) => (
-                        <option key={u.id} value={u.unvan}>
-                          {u.unvan}
-                          {u.firmaTipi ? ` (${u.firmaTipi})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Anlaşma Tarihi
-                    </label>
-                    <input
-                      type="date"
-                      value={anlasmaTarihi}
-                      onChange={(e) => setAnlasmaTarihi(e.target.value)}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      SİDAŞ Proje No
-                    </label>
-                    <input
-                      value={igdasProjectCode}
-                      onChange={(e) => setIgdasProjectCode(e.target.value)}
-                      placeholder="Örn: SDS-2026-1042"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Abone No
-                    </label>
-                    <input
-                      value={aboneNo}
-                      onChange={(e) => setAboneNo(e.target.value)}
-                      placeholder="Abone numarası"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
                       İş / Satış No
                     </label>
                     <input
@@ -1945,17 +2007,25 @@ export function SaleDetailDrawer({
                 </div>
               </div>
 
-              {/* ANLAŞMA TUTARI & ÖDEME ŞEKLİ (PEŞİN / SENET) */}
+              {/* MÜŞTERİYİ BORÇLANDIR & ÖDEME YÖNTEMİ (PEŞİN / SENET) */}
               <div className="rounded-2xl border border-blue-200/80 border-t-4 border-t-blue-600 bg-white p-5 shadow-xs space-y-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[#0f294a]">
-                    Anlaşma Tutarı &amp; Ödeme Yöntemi
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Toplam tutarı (örn. 48.000) ve ödeme şeklini (Peşin veya
-                    Senet) belirleyin; tahsilat alındıkça kalan bakiye anında
-                    güncellenir.
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#0f294a]">
+                      Müşteriyi Borçlandır &amp; Ödeme Yöntemi
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Anlaşma toplam tutarını (örn. 48.000) ve ödeme şeklini
+                      (Peşin veya Senet) belirleyin; tahsilat alındıkça kalan
+                      bakiye anında güncellenir.
+                    </p>
+                  </div>
+                  {hasDebitVoucher && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Cariye borçlandırıldı
+                    </span>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2006,6 +2076,23 @@ export function SaleDetailDrawer({
                     </div>
                   </div>
                 </div>
+
+                {isNew && (
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-blue-100 bg-blue-50/50 px-3.5 py-2.5 text-xs font-semibold text-[#0f294a]">
+                    <input
+                      type="checkbox"
+                      checked={chargeToAccount}
+                      onChange={(e) => setChargeToAccount(e.target.checked)}
+                      className="h-4 w-4 rounded accent-blue-600"
+                    />
+                    <span>
+                      Kaydederken cariye borçlandır{" "}
+                      <span className="font-normal text-slate-500">
+                        (Anlaşma tutarı kadar otomatik Borçlandırma Fişi kesilir)
+                      </span>
+                    </span>
+                  </label>
+                )}
 
                 {/* 3 Large Summary Cards */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
@@ -2154,34 +2241,53 @@ export function SaleDetailDrawer({
                   </div>
                 </div>
 
-                {/* Recent Collections for this Sale */}
+                {/* Recent Collections & Debit Vouchers for this Sale */}
                 {saleVouchers.length > 0 && (
                   <div className="border-t border-slate-100 pt-3">
                     <div className="mb-2 text-xs font-semibold text-slate-500">
-                      Bu İş İçin Alınan Tahsilatlar ({saleVouchers.length})
+                      Bu İş İçin Cari &amp; Tahsilat Fişleri ({saleVouchers.length})
                     </div>
                     <div className="space-y-1.5">
-                      {saleVouchers.slice(0, 6).map((v) => (
-                        <div
-                          key={v.id}
-                          className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2 text-xs"
-                        >
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono text-slate-500">
-                              {formatDateTR(v.fisTarihi)}
-                            </span>
-                            <span className="font-semibold text-slate-800">
-                              {normalizePaymentMethod(v.odemeCinsi)}
-                            </span>
-                            <span className="text-slate-500">
-                              {v.aciklama || v.fisNo}
+                      {saleVouchers.slice(0, 8).map((v) => {
+                        const isDebit = (v.fisTuru || "")
+                          .toLocaleLowerCase("tr-TR")
+                          .includes("borç");
+                        return (
+                          <div
+                            key={v.id}
+                            className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <span className="font-mono text-slate-500">
+                                {formatDateTR(v.fisTarihi)}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  isDebit
+                                    ? "bg-amber-100 text-amber-800"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {v.fisTuru}
+                              </span>
+                              <span className="font-semibold text-slate-800">
+                                {normalizePaymentMethod(v.odemeCinsi)}
+                              </span>
+                              <span className="text-slate-500">
+                                {v.aciklama || v.fisNo}
+                              </span>
+                            </div>
+                            <span
+                              className={`font-bold whitespace-nowrap ${
+                                isDebit ? "text-amber-700" : "text-emerald-700"
+                              }`}
+                            >
+                              {isDebit ? "" : "+"}
+                              {v.toplamTutar.toLocaleString("tr-TR")} ₺
                             </span>
                           </div>
-                          <span className="font-bold text-emerald-700">
-                            +{v.toplamTutar.toLocaleString("tr-TR")} ₺
-                          </span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -2387,16 +2493,144 @@ export function SaleDetailDrawer({
                 )}
               </div>
 
+            </div>
+          )}
+
+          {/* TAB 2: 2. USTA TANIMLAMA (AYRI NET SEKME) */}
+          {tab === "usta" && (
+            <div className="space-y-5">
+              {/* Usta & Hakediş Card */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Usta / Tesisat Ekibi Tanımlama
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    İşi yapacak usta veya tesisat ekibini, hakediş tutarını,
+                    imalat tarihlerini ve SİDAŞ proje/abone bilgilerini girin.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      İşi Yapacak Usta / Ekip
+                    </label>
+                    <select
+                      aria-label="Usta seçimi"
+                      value={ustasi}
+                      onChange={(e) => setUstasi(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-blue-500 focus:outline-none"
+                    >
+                      <option value="">Usta seçilmedi</option>
+                      {ustasi &&
+                        !ustaOptions.some((u) => u.unvan === ustasi) && (
+                          <option value={ustasi}>{ustasi}</option>
+                        )}
+                      {ustaOptions.map((u) => (
+                        <option key={u.id} value={u.unvan}>
+                          {u.unvan}
+                          {u.firmaTipi ? ` (${u.firmaTipi})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Usta Hakediş Tutarı (₺)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={ustaHakedisStr}
+                      onChange={(e) =>
+                        handleUstaHakedisInputChange(e.target.value)
+                      }
+                      onBlur={() =>
+                        setUstaHakedisStr(formatAmountInput(ustaHakedis))
+                      }
+                      placeholder="Örn: 5.000"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold text-[#0f294a] focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-1">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Anlaşma Tarihi
+                    </label>
+                    <input
+                      type="date"
+                      value={anlasmaTarihi}
+                      onChange={(e) => setAnlasmaTarihi(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      İmalat Başlangıç Tarihi
+                    </label>
+                    <input
+                      type="date"
+                      value={imalatBaslangic}
+                      onChange={(e) => setImalatBaslangic(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      İmalat Bitiş Tarihi
+                    </label>
+                    <input
+                      type="date"
+                      value={imalatBitis}
+                      onChange={(e) => setImalatBitis(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      SİDAŞ Proje No
+                    </label>
+                    <input
+                      value={igdasProjectCode}
+                      onChange={(e) => setIgdasProjectCode(e.target.value)}
+                      placeholder="Örn: SDS-2026-1042"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Abone No
+                    </label>
+                    <input
+                      value={aboneNo}
+                      onChange={(e) => setAboneNo(e.target.value)}
+                      placeholder="SİDAŞ / Doğalgaz Abone No"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Notes & Closed Status */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-3">
                 <label className="block text-xs font-semibold text-slate-600">
-                  İş Notları
+                  İş &amp; Usta Notları
                 </label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="İşle ilgili önemli notlar, randevu veya adres detayları..."
+                  placeholder="İşle ilgili önemli notlar, usta talimatları, randevu veya adres detayları..."
                   className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm focus:border-blue-500 focus:outline-none"
                 />
                 {!isNew && (
@@ -2425,7 +2659,7 @@ export function SaleDetailDrawer({
             </div>
           )}
 
-          {/* TAB 2: 2. MALZEME & STOK */}
+          {/* TAB 3: 3. MALZEMELER & STOK */}
           {tab === "malzeme" && (
             <div className="space-y-5">
               {/* Stock Warning Banner if triggered */}
@@ -2771,7 +3005,7 @@ export function SaleDetailDrawer({
                 <h3 className="text-sm font-bold text-[#0f294a]">
                   Maliyet &amp; Net Kâr Özeti
                 </h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Mal Maliyeti (₺)
@@ -2786,7 +3020,25 @@ export function SaleDetailDrawer({
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Usta / Ek Giderler (₺)
+                      Usta Hakedişi (₺)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={ustaHakedisStr}
+                      onChange={(e) =>
+                        handleUstaHakedisInputChange(e.target.value)
+                      }
+                      onBlur={() =>
+                        setUstaHakedisStr(formatAmountInput(ustaHakedis))
+                      }
+                      placeholder="0"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-600">
+                      Ek Giderler (₺)
                     </label>
                     <input
                       type="number"
@@ -3087,7 +3339,7 @@ export function SaleDetailDrawer({
                             className="px-4 py-7 text-center text-sm text-slate-400"
                           >
                             Fatura kalemi yok. 1. sekmeden anlaşma tutarı veya
-                            2. sekmeden malzeme ekleyebilirsiniz.
+                            3. sekmeden malzeme ekleyebilirsiniz.
                           </td>
                         </tr>
                       ) : (

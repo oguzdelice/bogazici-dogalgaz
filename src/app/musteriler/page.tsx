@@ -18,9 +18,47 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import type { Customer, Sale } from "@/types/gaspro";
+import type { AccountItem, Customer, CustomerAddress, Sale } from "@/types/gaspro";
 
-type DetailTab = "satislar" | "cari";
+type DetailTab = "satislar" | "cari" | "adresler";
+
+const ADDRESS_TYPES = ["Ev", "İş", "Tesisat"] as const;
+
+interface AddressFormState {
+  adresTipi: string;
+  aboneNo: string;
+  mahalle: string;
+  caddeSokak: string;
+  apartman: string;
+  kapiDaireNo: string;
+  ilce: string;
+  il: string;
+  telefon: string;
+}
+
+const EMPTY_ADDRESS_FORM: AddressFormState = {
+  adresTipi: "Tesisat",
+  aboneNo: "",
+  mahalle: "",
+  caddeSokak: "",
+  apartman: "",
+  kapiDaireNo: "",
+  ilce: "Merkez",
+  il: "Sivas",
+  telefon: "",
+};
+
+function nextCustomerAccountCode(accounts: AccountItem[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /^120\.(\d+)$/.exec((acc.code || "").trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `120.${String(maxNum + 1).padStart(3, "0")}`;
+}
 
 interface CustomerFormState {
   code: string;
@@ -130,6 +168,7 @@ function MusterilerContent() {
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const customers = useMemo(() => data?.customers || [], [data?.customers]);
   const allSales = useMemo(() => data?.sales || [], [data?.sales]);
+  const allAccounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const allAccountVouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -153,12 +192,19 @@ function MusterilerContent() {
     aciklama: "",
   });
 
+  // Customer Addresses state
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [addressSaving, setAddressSaving] = useState(false);
+  const [addressForm, setAddressForm] = useState<AddressFormState>(EMPTY_ADDRESS_FORM);
+
   const selectCustomer = (c: Customer) => {
     setSelectedId(c.id);
     setIsNewMode(false);
     setAutoSelected(true);
     setForm(customerToForm(c));
     setShowExtra(Boolean(c.vergiDairesi || c.vergiNo || c.notes));
+    setShowAddressForm(false);
+    setAddressForm(EMPTY_ADDRESS_FORM);
   };
 
   const startNewCustomer = () => {
@@ -167,6 +213,8 @@ function MusterilerContent() {
     setAutoSelected(true);
     setForm(EMPTY_FORM);
     setShowExtra(false);
+    setShowAddressForm(false);
+    setAddressForm(EMPTY_ADDRESS_FORM);
   };
 
   // Sync URL query params without setState-in-effect
@@ -271,17 +319,100 @@ function MusterilerContent() {
 
   const customerVouchers = useMemo(() => {
     if (!selectedCustomer) return [];
-    const nameLower = selectedCustomer.fullName.trim().toLowerCase();
+    const nameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
     const saleNos = new Set(customerSales.map((s) => s.saleNo).filter(Boolean));
     return allAccountVouchers
       .filter((v) => {
         if (v.satisNo && saleNos.has(v.satisNo)) return true;
-        if (nameLower && (v.musteriAdi || "").trim().toLowerCase() === nameLower) return true;
-        if (nameLower && (v.alacakliHesapAdi || "").trim().toLowerCase() === nameLower) return true;
+        if (nameLower && (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
+        if (nameLower && (v.alacakliHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
+        if (nameLower && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
         return false;
       })
       .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || ""));
   }, [allAccountVouchers, selectedCustomer, customerSales]);
+
+  const customerAddresses = useMemo(
+    () => selectedCustomer?.addresses || [],
+    [selectedCustomer]
+  );
+
+  const handleAddAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    if (!addressForm.mahalle.trim() && !addressForm.caddeSokak.trim() && !addressForm.aboneNo.trim()) {
+      showToast("Lütfen en azından Mahalle, Cadde/Sokak veya Abone No girin.");
+      return;
+    }
+
+    const newAddr: CustomerAddress = {
+      id: Date.now(),
+      adresTipi: addressForm.adresTipi || "Tesisat",
+      aboneNo: addressForm.aboneNo.trim(),
+      aboneDaireNo: "",
+      semt: "",
+      mahalle: addressForm.mahalle.trim(),
+      cadde: addressForm.caddeSokak.trim(),
+      sokak: "",
+      site: "",
+      apartman: addressForm.apartman.trim(),
+      kapiNo: addressForm.kapiDaireNo.trim(),
+      daireNo: "",
+      postaKodu: "",
+      ilce: addressForm.ilce.trim(),
+      il: addressForm.il.trim(),
+      ulke: "Türkiye",
+      telefon: addressForm.telefon.trim(),
+    };
+
+    const nextAddresses = [...customerAddresses, newAddr];
+    setAddressSaving(true);
+    try {
+      const res = await fetch("/api/gaspro/customers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: selectedCustomer.id,
+          addresses: nextAddresses,
+        }),
+      });
+      if (!res.ok) throw new Error("Adres kaydedilemedi");
+      await refresh();
+      setAddressForm(EMPTY_ADDRESS_FORM);
+      setShowAddressForm(false);
+      showToast("Yeni adres müşteri kartına eklendi.");
+    } catch {
+      showToast("Adres kaydedilirken bir hata oluştu.");
+    } finally {
+      setAddressSaving(false);
+    }
+  };
+
+  const handleDeleteAddress = (addr: CustomerAddress) => {
+    if (!selectedCustomer) return;
+    const label = [addr.adresTipi, addr.mahalle, addr.cadde].filter(Boolean).join(" — ") || "Bu adres";
+    confirmDelete(
+      `"${label}" adres kaydını silmek istediğinize emin misiniz?`,
+      async () => {
+        try {
+          const nextAddresses = customerAddresses.filter((a) => a.id !== addr.id);
+          const res = await fetch("/api/gaspro/customers", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: selectedCustomer.id,
+              addresses: nextAddresses,
+            }),
+          });
+          if (!res.ok) throw new Error("Adres silinemedi");
+          await refresh();
+          showToast("Adres kaydı silindi.");
+        } catch {
+          showToast("Adres silinirken bir hata oluştu.");
+        }
+      }
+    );
+  };
 
   const saveCustomer = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -340,6 +471,40 @@ function MusterilerContent() {
       });
       if (!res.ok) throw new Error("Müşteri kaydedilemedi");
       const json = await res.json();
+
+      // Otomatik Cari Hesap Oluşturma (yeni müşteri kaydedildiğinde)
+      let accountCreated = false;
+      if (!selectedId) {
+        const savedName = String(json.item?.fullName || form.fullName).trim();
+        const existsInAccounts = allAccounts.some(
+          (a) =>
+            (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
+            savedName.toLocaleLowerCase("tr-TR")
+        );
+        if (!existsInAccounts && savedName) {
+          try {
+            const accRes = await fetch("/api/gaspro/accounts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                type: "Müşteri",
+                code: nextCustomerAccountCode(allAccounts),
+                name: savedName,
+                debit: 0,
+                credit: 0,
+                currency: "TRY",
+                aktif: true,
+              }),
+            });
+            if (accRes.ok) {
+              accountCreated = true;
+            }
+          } catch {
+            // Non-blocking auto account creation
+          }
+        }
+      }
+
       await refresh();
       if (json.item) {
         setSelectedId(json.item.id);
@@ -347,7 +512,13 @@ function MusterilerContent() {
         setAutoSelected(true);
         setForm(customerToForm(json.item));
       }
-      showToast(selectedId ? "Müşteri bilgileri güncellendi." : "Yeni müşteri kaydedildi.");
+      showToast(
+        selectedId
+          ? "Müşteri bilgileri güncellendi."
+          : accountCreated
+            ? "Müşteri ve cari hesap kartı oluşturuldu."
+            : "Yeni müşteri kaydedildi."
+      );
     } catch {
       showToast("Müşteri kaydedilirken bir hata oluştu.");
     } finally {
@@ -839,11 +1010,11 @@ function MusterilerContent() {
             </div>
           </form>
 
-          {/* Bottom 2 Clean Tabs (only when an existing customer is selected) */}
+          {/* Bottom 3 Clean Tabs (only when an existing customer is selected) */}
           {selectedCustomer && !isNewMode && (
             <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 pt-4">
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setActiveTab("satislar")}
@@ -873,6 +1044,18 @@ function MusterilerContent() {
                       </span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("adresler")}
+                    className={`inline-flex items-center gap-2 border-b-2 px-4 pb-3 text-sm font-semibold transition-colors ${
+                      activeTab === "adresler"
+                        ? "border-emerald-600 text-emerald-700"
+                        : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    <MapPin className="h-4 w-4" />
+                    Adresler ({customerAddresses.length})
+                  </button>
                 </div>
 
                 <div className="pb-3 flex items-center gap-2">
@@ -883,13 +1066,21 @@ function MusterilerContent() {
                     >
                       <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
                     </Link>
-                  ) : (
+                  ) : activeTab === "cari" ? (
                     <button
                       type="button"
                       onClick={() => openCollectionModal()}
                       className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
                     >
                       <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowAddressForm((v) => !v)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> {showAddressForm ? "Formu Kapat" : "Yeni Adres Ekle"}
                     </button>
                   )}
                 </div>
@@ -1058,7 +1249,13 @@ function MusterilerContent() {
                                     {formatDateTR(v.fisTarihi)}
                                   </td>
                                   <td className="py-2.5 pr-4">
-                                    <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                                    <span
+                                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                        (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
+                                          ? "bg-amber-50 text-amber-700"
+                                          : "bg-emerald-50 text-emerald-700"
+                                      }`}
+                                    >
                                       {v.fisTuru}
                                     </span>
                                   </td>
@@ -1068,7 +1265,13 @@ function MusterilerContent() {
                                   <td className="py-2.5 pr-4 text-slate-700">
                                     {v.aciklama || v.satisNo || "-"}
                                   </td>
-                                  <td className="py-2.5 text-right font-semibold text-emerald-700 whitespace-nowrap">
+                                  <td
+                                    className={`py-2.5 text-right font-semibold whitespace-nowrap ${
+                                      (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
+                                        ? "text-amber-700"
+                                        : "text-emerald-700"
+                                    }`}
+                                  >
                                     {formatMoney(v.toplamTutar || v.tutar || 0)}
                                   </td>
                                 </tr>
@@ -1078,6 +1281,260 @@ function MusterilerContent() {
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {/* TAB 3: ADRESLER */}
+                {activeTab === "adresler" && (
+                  <div className="space-y-5">
+                    {showAddressForm && (
+                      <form
+                        onSubmit={handleAddAddress}
+                        className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-bold text-[#0f294a]">
+                            Yeni Adres Kaydı
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddressForm(false)}
+                            aria-label="Adres formunu kapat"
+                            className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-600"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Adres Tipi
+                            </label>
+                            <select
+                              value={addressForm.adresTipi}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, adresTipi: e.target.value })
+                              }
+                              className={inputCls}
+                            >
+                              {ADDRESS_TYPES.map((t) => (
+                                <option key={t} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Abone No
+                            </label>
+                            <input
+                              value={addressForm.aboneNo}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, aboneNo: e.target.value })
+                              }
+                              placeholder="SİDAŞ / Abone No"
+                              className={`${inputCls} font-mono`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Telefon
+                            </label>
+                            <input
+                              value={addressForm.telefon}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, telefon: e.target.value })
+                              }
+                              placeholder="05XX XXX XX XX"
+                              className={inputCls}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Mahalle
+                            </label>
+                            <input
+                              value={addressForm.mahalle}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, mahalle: e.target.value })
+                              }
+                              placeholder="Örn: İstasyon Mah."
+                              className={inputCls}
+                            />
+                          </div>
+
+                          <div className="sm:col-span-2">
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Cadde / Sokak
+                            </label>
+                            <input
+                              value={addressForm.caddeSokak}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, caddeSokak: e.target.value })
+                              }
+                              placeholder="Örn: Atatürk Cad. 12. Sokak"
+                              className={inputCls}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Apartman
+                            </label>
+                            <input
+                              value={addressForm.apartman}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, apartman: e.target.value })
+                              }
+                              placeholder="Örn: Yıldız Apt."
+                              className={inputCls}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">
+                              Kapı / Daire No
+                            </label>
+                            <input
+                              value={addressForm.kapiDaireNo}
+                              onChange={(e) =>
+                                setAddressForm({ ...addressForm, kapiDaireNo: e.target.value })
+                              }
+                              placeholder="Örn: No: 14 / D: 5"
+                              className={inputCls}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                                İlçe
+                              </label>
+                              <input
+                                value={addressForm.ilce}
+                                onChange={(e) =>
+                                  setAddressForm({ ...addressForm, ilce: e.target.value })
+                                }
+                                placeholder="Merkez"
+                                className={inputCls}
+                              />
+                            </div>
+                            <div>
+                              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                                İl
+                              </label>
+                              <input
+                                value={addressForm.il}
+                                onChange={(e) =>
+                                  setAddressForm({ ...addressForm, il: e.target.value })
+                                }
+                                placeholder="Sivas"
+                                className={inputCls}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAddressForm(false);
+                              setAddressForm(EMPTY_ADDRESS_FORM);
+                            }}
+                            className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                          >
+                            Vazgeç
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={addressSaving}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            {addressSaving ? "Kaydediliyor..." : "Adresi Kaydet"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+
+                    {customerAddresses.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center">
+                        <p className="text-sm text-slate-500">
+                          Bu müşteriye ait kayıtlı ek adres bulunmuyor.
+                        </p>
+                        {!showAddressForm && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAddressForm(true)}
+                            className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+                          >
+                            <Plus className="h-4 w-4" /> İlk Adresi Ekle
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {customerAddresses.map((addr) => {
+                          const streetLine = [addr.cadde, addr.sokak].filter(Boolean).join(" ");
+                          const doorLine = [addr.kapiNo, addr.daireNo].filter(Boolean).join(" / ");
+                          const cityLine = [addr.ilce, addr.il].filter(Boolean).join(" / ");
+                          return (
+                            <div
+                              key={addr.id}
+                              className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 hover:border-emerald-200 transition-colors"
+                            >
+                              <div className="space-y-1.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
+                                      <MapPin className="h-3 w-3" />
+                                      {addr.adresTipi || "Adres"}
+                                    </span>
+                                    {addr.aboneNo && (
+                                      <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                        Abone: {addr.aboneNo}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    aria-label="Adresi sil"
+                                    onClick={() => handleDeleteAddress(addr)}
+                                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 transition-colors"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+
+                                <div className="text-sm font-semibold text-slate-900">
+                                  {[addr.mahalle, streetLine].filter(Boolean).join(", ") || "-"}
+                                </div>
+                                {(addr.apartman || doorLine) && (
+                                  <div className="text-xs text-slate-600">
+                                    {[addr.apartman, doorLine].filter(Boolean).join(" • ")}
+                                  </div>
+                                )}
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-500">
+                                  {cityLine && <span>{cityLine}</span>}
+                                  {addr.telefon && (
+                                    <span className="inline-flex items-center gap-1">
+                                      <Phone className="h-3 w-3 text-slate-400" />
+                                      {addr.telefon}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
