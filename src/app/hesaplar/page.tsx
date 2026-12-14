@@ -685,6 +685,48 @@ function HesaplarContent() {
     setCiroModalOpen(true);
   };
 
+  // Helper: deduct customer payment across open sales (FIFO) so Müşteriler & Satışlar debt updates immediately
+  const applyPaymentToCustomerSales = async (counterpartyName: string, amount: number) => {
+    const cleanName = counterpartyName.trim().toLocaleLowerCase("tr-TR");
+    if (!cleanName || amount <= 0) return;
+
+    const allSales = data?.sales || [];
+    const matchedCust = customers.find(
+      (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === cleanName
+    );
+
+    const openSales = allSales
+      .filter((s) => {
+        if (s.iptal) return false;
+        const rem = (s.totalAmount || 0) - (s.paidAmount || 0);
+        if (rem <= 0) return false;
+        if (matchedCust && s.customerId === matchedCust.id) return true;
+        return (s.customerName || "").trim().toLocaleLowerCase("tr-TR") === cleanName;
+      })
+      .sort((a, b) => (a.saleDate || "").localeCompare(b.saleDate || "") || a.id - b.id);
+
+    let left = amount;
+    const bulkUpdates: Array<{ id: number; paidAmount: number }> = [];
+    for (const s of openSales) {
+      if (left <= 0) break;
+      const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+      const applied = Math.min(rem, left);
+      if (applied > 0) {
+        const nextPaid = Math.round(((s.paidAmount || 0) + applied) * 100) / 100;
+        bulkUpdates.push({ id: s.id, paidAmount: nextPaid });
+        left = Math.round((left - applied) * 100) / 100;
+      }
+    }
+
+    if (bulkUpdates.length > 0) {
+      await fetch("/api/gaspro/sales", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bulkUpdates }),
+      });
+    }
+  };
+
   // Handlers
   const handleSaveVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -715,9 +757,10 @@ function HesaplarContent() {
       });
       if (!res.ok) throw new Error("Fiş kaydedilemedi");
 
-      // Sync matching cari account balance if found
+      // Sync matching cari account balance & customer open sales debt if found
       if (cp) {
         if (voucherForm.fisTuru === "Tahsilat Fişi") {
+          await applyPaymentToCustomerSales(cp, numericAmount);
           const matched = findMatchingAccount(cp, undefined, ["Müşteri"]);
           if (matched) {
             await fetch("/api/gaspro/accounts", {
@@ -1020,6 +1063,21 @@ function HesaplarContent() {
         }),
       });
       if (!postRes.ok) throw new Error("Tahsilat fişi oluşturulamadı");
+
+      if (v.musteriAdi) {
+        await applyPaymentToCustomerSales(v.musteriAdi, amount);
+        const matchedCustAcc = findMatchingAccount(v.musteriAdi, undefined, ["Müşteri"]);
+        if (matchedCustAcc) {
+          await fetch("/api/gaspro/accounts", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: matchedCustAcc.id,
+              credit: (matchedCustAcc.credit || 0) + amount,
+            }),
+          });
+        }
+      }
 
       await refresh();
       showToast(`${v.belgeNo || v.fisNo} no'lu ${instType} tahsil edildi.`);
