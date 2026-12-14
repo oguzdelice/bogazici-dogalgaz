@@ -107,3 +107,77 @@ export function findMenuLabelBySlug(slug: string): string {
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
 }
+
+export interface SaleCodeStepDef {
+  stageKey: number;
+  label: string;
+  dept: string;
+}
+
+const STEP_2: SaleCodeStepDef = { stageKey: 2, label: "Muhasebe Evrak Kontrol Tarihi", dept: "Pazarlama" };
+const STEP_1: SaleCodeStepDef = { stageKey: 1, label: "Malzeme Sevk Tarihi", dept: "Depo" };
+const STEP_35: SaleCodeStepDef = { stageKey: 35, label: "Usta Hakediş Girme Tarihi", dept: "Yönetim" };
+const STEP_8: SaleCodeStepDef = { stageKey: 8, label: "Röleve Geliş Tarihi", dept: "Proje" };
+const STEP_18: SaleCodeStepDef = { stageKey: 18, label: "SİDAŞ Gaz Açma Tarihi", dept: "Proje" };
+const STEP_15: SaleCodeStepDef = { stageKey: 15, label: "Servis Yazdırma Tarihi", dept: "Proje" };
+const STEP_29: SaleCodeStepDef = { stageKey: 29, label: "Fatura Kesme Tarihi", dept: "Muhasebe" };
+const STEP_31: SaleCodeStepDef = { stageKey: 31, label: "SİDAŞ Proje Onay Tarihi", dept: "Proje" };
+const STEP_13: SaleCodeStepDef = { stageKey: 13, label: "Müşteri SİDAŞ'tan Sayaç Alma Tarihi", dept: "Proje" };
+
+/**
+ * Her iş/satış kodunun eski SQL Server (`fp_light_satis_adimlari`) veritabanından alınan
+ * gerçek iş adımı şablonları (`sira_no` sırasıyla).
+ */
+export const SALE_CODE_STEP_TEMPLATES: Record<string, SaleCodeStepDef[]> = {
+  "10": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_18, STEP_29],
+  "20": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_18, STEP_29],
+  "30": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_18, STEP_15, STEP_29],
+  "40": [
+    STEP_2,
+    STEP_1,
+    { stageKey: 4, label: "İmalat Başlangıç Tarihi", dept: "Depo" },
+    { stageKey: 5, label: "İmalat Bitiş ve Teslim Alma Tarihi", dept: "Proje" },
+    { stageKey: 7, label: "Sandık Geri Dönüş Tarihi", dept: "Proje" },
+    STEP_35,
+    STEP_8,
+    { stageKey: 9, label: "Proje Gönderilme Tarihi", dept: "Proje" },
+    { stageKey: 30, label: "Proje ZETACAD Onay Tarihi", dept: "Proje" },
+    { stageKey: 24, label: "Poliçe Kesim Tarihi", dept: "Muhasebe" },
+    { stageKey: 3, label: "Cam Menfezi Kontrolü", dept: "Proje" },
+    STEP_31,
+    { stageKey: 12, label: "Müşteriye Proje Onay Bildirimi", dept: "Proje" },
+    STEP_13,
+    { stageKey: 14, label: "Gaz Açma Talep Tarihi", dept: "Proje" },
+    STEP_15,
+    { stageKey: 19, label: "Müşteriye Gaz Açma Haber Verme", dept: "Proje" },
+    STEP_18,
+    { stageKey: 22, label: "Kombi Devreye Alma Talep Tarihi", dept: "Muhasebe" },
+    { stageKey: 21, label: "Kombi Devreye Alma Tarihi", dept: "Muhasebe" },
+  ],
+  "50": [STEP_2, STEP_1, STEP_29],
+  "60": [STEP_2, STEP_1, STEP_35, STEP_29],
+  "70": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_18, STEP_29],
+  "80": [STEP_2, STEP_1, STEP_15, STEP_29],
+  "90": [STEP_2, STEP_1, STEP_35, STEP_15, STEP_29],
+  "100": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_18, STEP_15, STEP_29],
+  "120": [STEP_2, STEP_1, STEP_35, STEP_15, STEP_29],
+  "130": [STEP_2, STEP_1, STEP_35],
+  "140": [STEP_2, STEP_1, STEP_35, STEP_8, STEP_31, STEP_13, STEP_18, STEP_29],
+  "150": [STEP_2, STEP_1, STEP_35],
+  "190": [STEP_2, STEP_1, STEP_35, STEP_29],
+  "200": [STEP_2, STEP_8, STEP_18, STEP_29],
+  "210": [STEP_2, STEP_1, STEP_35, STEP_29],
+  "220": [STEP_2, STEP_35],
+  "230": [STEP_2, STEP_1],
+  "240": [STEP_2, STEP_1, STEP_35],
+};
+
+export function getStepsForSaleCode(saleCode?: string | null): SaleCodeStepDef[] {
+  const raw = (saleCode || "").trim();
+  const numMatch = raw.match(/(\d+)/);
+  const key = numMatch ? numMatch[1] : raw;
+  if (key && SALE_CODE_STEP_TEMPLATES[key]) {
+    return SALE_CODE_STEP_TEMPLATES[key];
+  }
+  return [STEP_2, STEP_1, STEP_8, STEP_18, STEP_29, STEP_35];
+}

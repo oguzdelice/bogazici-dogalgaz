@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
+import { getStepsForSaleCode } from "@/lib/gaspro-menus";
 import type {
   AccountItem,
   Customer,
@@ -233,47 +234,59 @@ export function computeNextActiveStage(steps: SaleStepRow[]): {
 } {
   const firstIncomplete = steps.find((s) => !s.tamamlandi);
   if (firstIncomplete) {
-    const def = getStageDef(firstIncomplete.id);
+    const known = ACTIVE_SALE_STAGES.find((s) => s.stageKey === firstIncomplete.id);
     return {
-      stageCode: def.stageKey,
-      stageName: def.fullLabel,
+      stageCode: firstIncomplete.id,
+      stageName: known ? known.fullLabel : firstIncomplete.isTanimi,
       allCompleted: false,
     };
   }
+  const lastStep = steps[steps.length - 1];
   return {
-    stageCode: 35,
+    stageCode: lastStep ? lastStep.id : 35,
     stageName: "Tamamlandı",
     allCompleted: true,
   };
 }
 
-function buildInitialSteps(sale: Sale | null): SaleStepRow[] {
-  const existing = sale?.steps || [];
-  return ACTIVE_SALE_STAGES.map((st) => {
-    const match = existing.find(
+function buildStepsForCode(
+  saleCode: string,
+  existingSteps: SaleStepRow[],
+  defaultOwner: string,
+  sale?: Sale | null
+): SaleStepRow[] {
+  const template = getStepsForSaleCode(saleCode);
+  return template.map((st) => {
+    const match = existingSteps.find(
       (row) =>
         row.id === st.stageKey ||
         row.isTanimi.toLowerCase().includes(st.label.toLowerCase()) ||
-        row.isTanimi.toLowerCase().includes(st.fullLabel.toLowerCase())
+        st.label.toLowerCase().includes(row.isTanimi.toLowerCase())
     );
     if (match) {
       return {
         ...match,
         id: st.stageKey,
-        isTanimi: st.fullLabel,
+        isTanimi: st.label,
         sorumluBolum: match.sorumluBolum || st.dept,
       };
     }
     return {
       id: st.stageKey,
-      isTanimi: st.fullLabel,
+      isTanimi: st.label,
       sorumluBolum: st.dept,
-      isiYapan: sale?.ustasi || sale?.salesperson || "",
+      isiYapan: defaultOwner,
       tarih: sale && sale.stageCode === st.stageKey ? sale.saleDate || "" : "",
       terminTarihi: "",
       tamamlandi: false,
     };
   });
+}
+
+function buildInitialSteps(sale: Sale | null, initialCode?: string): SaleStepRow[] {
+  const code = sale?.saleCode || initialCode || "100";
+  const existing = sale?.steps || [];
+  return buildStepsForCode(code, existing, sale?.ustasi || sale?.salesperson || "", sale);
 }
 
 export interface SaleDetailDrawerProps {
@@ -482,7 +495,7 @@ export function SaleDetailDrawer({
 
   // TAB 3: İş Adımları (SİDAŞ)
   const [steps, setSteps] = useState<SaleStepRow[]>(() =>
-    buildInitialSteps(sale)
+    buildInitialSteps(sale, saleCode)
   );
   const [stageCode, setStageCode] = useState<number>(() => {
     if (sale) return sale.stageCode || 2;
@@ -660,6 +673,16 @@ export function SaleDetailDrawer({
     setSaleCode(code);
     const found = jobTypeOptions.find((j) => j.code === code);
     if (found) setSatisIsAdi(found.labelOnly);
+    const nextSteps = buildStepsForCode(
+      code,
+      steps,
+      ustasi || currentUser?.fullName || "",
+      sale
+    );
+    setSteps(nextSteps);
+    const nextStage = computeNextActiveStage(nextSteps);
+    setStageCode(nextStage.stageCode);
+    setStageName(nextStage.stageName);
   };
 
   const handleTotalAmountInputChange = (raw: string) => {
