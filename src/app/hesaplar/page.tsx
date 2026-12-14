@@ -49,6 +49,8 @@ interface VoucherFormState {
 }
 
 interface DebitFormState {
+  targetType: "Müşteri" | "Firma";
+  search: string;
   accountId: string;
   counterparty: string;
   tutar: string;
@@ -207,9 +209,14 @@ function createInitialVoucherForm(
 }
 
 function createInitialDebitForm(account?: AccountItem): DebitFormState {
+  const cleanName = account
+    ? account.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "").trim()
+    : "";
   return {
+    targetType: account?.type === "Firma/Usta" ? "Firma" : "Müşteri",
+    search: "",
     accountId: account ? String(account.id) : "",
-    counterparty: account ? account.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "") : "",
+    counterparty: cleanName,
     tutar: "",
     fisTarihi: todayIso(),
     aciklama: "",
@@ -761,7 +768,7 @@ function HesaplarContent() {
       if (cp) {
         if (voucherForm.fisTuru === "Tahsilat Fişi") {
           await applyPaymentToCustomerSales(cp, numericAmount);
-          const matched = findMatchingAccount(cp, undefined, ["Müşteri"]);
+          const matched = findMatchingAccount(cp, undefined, ["Müşteri", "Firma/Usta"]);
           if (matched) {
             await fetch("/api/gaspro/accounts", {
               method: "PATCH",
@@ -809,25 +816,42 @@ function HesaplarContent() {
       return;
     }
 
-    const matchedAccount = findMatchingAccount(
-      debitForm.counterparty,
-      debitForm.accountId,
-      ["Müşteri", "Firma/Usta"]
-    );
-    const cpName =
-      debitForm.counterparty.trim() ||
-      (matchedAccount
-        ? matchedAccount.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "").trim()
-        : "");
+    const isCustomer = debitForm.targetType === "Müşteri";
+    const expectedAccountType = isCustomer ? "Müşteri" : "Firma/Usta";
+    const cpName = debitForm.counterparty.trim();
 
     if (!cpName) {
-      showToast("Lütfen borçlandırılacak müşteri veya firma seçiniz.");
+      showToast(
+        isCustomer
+          ? "Lütfen borçlandırılacak müşteriyi seçiniz."
+          : "Lütfen borçlandırılacak firmayı seçiniz."
+      );
       return;
     }
 
+    const matchedAccount = findMatchingAccount(
+      cpName,
+      debitForm.accountId,
+      [expectedAccountType]
+    );
+
+    const nextCodeForPrefix = (prefix: string) => {
+      let maxNum = 0;
+      for (const acc of accounts) {
+        const m = new RegExp(`^${prefix}\\.(\\d+)$`).exec((acc.code || "").trim());
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isFinite(n) && n > maxNum) maxNum = n;
+        }
+      }
+      return `${prefix}.${String(maxNum + 1).padStart(3, "0")}`;
+    };
+
     setSaving(true);
     try {
-      const isCustomer = matchedAccount ? matchedAccount.type === "Müşteri" : true;
+      const accountCode =
+        matchedAccount?.code || nextCodeForPrefix(isCustomer ? "120" : "320");
+
       const voucherRes = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -835,7 +859,7 @@ function HesaplarContent() {
           fisTuru: "Borçlandırma Fişi",
           fisNo: nextVoucherNo(vouchers.map((v) => v.fisNo), "BRC"),
           fisTarihi: debitForm.fisTarihi || todayIso(),
-          borcluHesapKodu: matchedAccount?.code || (isCustomer ? "120.01" : "320.01"),
+          borcluHesapKodu: accountCode,
           borcluHesapAdi: matchedAccount?.name || cpName,
           alacakliHesapKodu: "600.01",
           alacakliHesapAdi: "Satış / Hizmet Gelirleri",
@@ -860,16 +884,27 @@ function HesaplarContent() {
           }),
         });
         if (!patchRes.ok) throw new Error("Cari hesap bakiyesi güncellenemedi");
+      } else {
+        const createAccRes = await fetch("/api/gaspro/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: expectedAccountType,
+            code: accountCode,
+            name: cpName,
+            debit: numericAmount,
+            credit: 0,
+            currency: "TRY",
+            aktif: true,
+          }),
+        });
+        if (!createAccRes.ok) throw new Error("Cari hesap kartı oluşturulamadı");
       }
 
       setDebitModalOpen(false);
       setDebitForm(createInitialDebitForm());
       await refresh();
-      showToast(
-        matchedAccount
-          ? `${cpName} hesabı ${formatCurrencyTR(numericAmount)} borçlandırıldı.`
-          : `Borçlandırma fişi kaydedildi (${formatCurrencyTR(numericAmount)}).`
-      );
+      showToast(`${cpName} hesabı ${formatCurrencyTR(numericAmount)} borçlandırıldı.`);
     } catch {
       showToast("Borçlandırma işlemi kaydedilirken bir hata oluştu.");
     } finally {
@@ -2204,61 +2239,165 @@ function HesaplarContent() {
             </div>
 
             <form onSubmit={handleSaveDebit} className="space-y-4 p-6">
+              {/* Müşteri / Firma Seçici */}
               <div>
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Kayıtlı Cari Hesap Seç
+                  Borçlandırılacak Taraf
                 </label>
-                <select
-                  value={debitForm.accountId}
-                  onChange={(e) => {
-                    const id = e.target.value;
-                    const acc = cariAccounts.find((a) => String(a.id) === id);
-                    setDebitForm((prev) => ({
-                      ...prev,
-                      accountId: id,
-                      counterparty: acc
-                        ? acc.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "").trim()
-                        : prev.counterparty,
-                    }));
-                  }}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
-                >
-                  <option value="">-- Listeden seçin veya aşağıya yazın --</option>
-                  {cariAccounts.map((a) => (
-                    <option key={a.id} value={String(a.id)}>
-                      {a.code} — {a.name} ({a.type})
-                    </option>
-                  ))}
-                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDebitForm((prev) => ({
+                        ...prev,
+                        targetType: "Müşteri",
+                        search: "",
+                        accountId: "",
+                        counterparty: "",
+                      }))
+                    }
+                    className={`h-10 rounded-xl border text-sm font-semibold transition-colors ${
+                      debitForm.targetType === "Müşteri"
+                        ? "border-amber-500 bg-amber-600 text-white shadow-xs"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Müşteri
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDebitForm((prev) => ({
+                        ...prev,
+                        targetType: "Firma",
+                        search: "",
+                        accountId: "",
+                        counterparty: "",
+                      }))
+                    }
+                    className={`h-10 rounded-xl border text-sm font-semibold transition-colors ${
+                      debitForm.targetType === "Firma"
+                        ? "border-amber-500 bg-amber-600 text-white shadow-xs"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Firma Adı
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Müşteri / Firma Adı *
+              {/* Arama + Seçim Açılır Menüsü */}
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-700">
+                  {debitForm.targetType === "Müşteri" ? "Müşteri Ara ve Seç *" : "Firma Ara ve Seç *"}
                 </label>
                 <input
-                  list="all-counterparty-list"
-                  required
-                  value={debitForm.counterparty}
+                  type="text"
+                  value={debitForm.search}
                   onChange={(e) =>
                     setDebitForm((prev) => ({
                       ...prev,
-                      accountId: "",
-                      counterparty: e.target.value,
+                      search: e.target.value,
                     }))
                   }
-                  placeholder="Müşteri veya firma adı yazın..."
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
+                  placeholder={
+                    debitForm.targetType === "Müşteri"
+                      ? "Müşteri adı veya telefon ile ara..."
+                      : "Firma ünvanı ile ara..."
+                  }
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:bg-white"
                 />
-                <datalist id="all-counterparty-list">
-                  {allCounterpartySuggestions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
+                {(() => {
+                  const q = debitForm.search.trim().toLocaleLowerCase("tr-TR");
+                  if (debitForm.targetType === "Müşteri") {
+                    const filteredCusts = customers
+                      .filter((c) => {
+                        if (!q) return true;
+                        return (
+                          (c.fullName || "").toLocaleLowerCase("tr-TR").includes(q) ||
+                          (c.mobile || "").toLowerCase().includes(q) ||
+                          (c.code || "").toLowerCase().includes(q)
+                        );
+                      })
+                      .slice(0, 150);
+                    return (
+                      <select
+                        required
+                        aria-label="Müşteri seç"
+                        value={debitForm.counterparty}
+                        onChange={(e) =>
+                          setDebitForm((prev) => ({
+                            ...prev,
+                            accountId: "",
+                            counterparty: e.target.value,
+                          }))
+                        }
+                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
+                      >
+                        <option value="">
+                          -- Müşteri seçiniz ({filteredCusts.length} kayıt) --
+                        </option>
+                        {debitForm.counterparty &&
+                          !filteredCusts.some((c) => c.fullName === debitForm.counterparty) && (
+                            <option value={debitForm.counterparty}>
+                              {debitForm.counterparty}
+                            </option>
+                          )}
+                        {filteredCusts.map((c) => (
+                          <option key={c.id} value={c.fullName}>
+                            {c.fullName}
+                            {c.mobile ? ` — ${c.mobile}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  }
+                  const filteredComps = companies
+                    .filter((f) => {
+                      if (!q) return true;
+                      return (
+                        (f.unvan || "").toLocaleLowerCase("tr-TR").includes(q) ||
+                        (f.firmaTipi || "").toLocaleLowerCase("tr-TR").includes(q)
+                      );
+                    })
+                    .slice(0, 150);
+                  return (
+                    <select
+                      required
+                      aria-label="Firma seç"
+                      value={debitForm.counterparty}
+                      onChange={(e) =>
+                        setDebitForm((prev) => ({
+                          ...prev,
+                          accountId: "",
+                          counterparty: e.target.value,
+                        }))
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
+                    >
+                      <option value="">
+                        -- Firma seçiniz ({filteredComps.length} kayıt) --
+                      </option>
+                      {debitForm.counterparty &&
+                        !filteredComps.some((f) => f.unvan === debitForm.counterparty) && (
+                          <option value={debitForm.counterparty}>
+                            {debitForm.counterparty}
+                          </option>
+                        )}
+                      {filteredComps.map((f) => (
+                        <option key={f.id} value={f.unvan}>
+                          {f.unvan}
+                          {f.firmaTipi ? ` (${f.firmaTipi})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  );
+                })()}
                 {selectedDebitAccount && (
                   <p className="mt-1 text-xs font-medium text-amber-700">
-                    Eşleşen cari: {selectedDebitAccount.code} • Mevcut Borç:{" "}
-                    {formatCurrencyTR(selectedDebitAccount.debit || 0)}
+                    Cari Kart: {selectedDebitAccount.code} • Mevcut Borç:{" "}
+                    {formatCurrencyTR(selectedDebitAccount.debit || 0)} • Alacak:{" "}
+                    {formatCurrencyTR(selectedDebitAccount.credit || 0)}
                   </p>
                 )}
               </div>
