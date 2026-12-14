@@ -252,18 +252,56 @@ function MusterilerContent() {
     setShowExtra(Boolean(target.vergiDairesi || target.vergiNo || target.notes));
   }
 
-  // Open balance map by customerId (from sales)
+  // Open balance map by customerId (sales + standalone cari Borçlandırma - Tahsilat/Alacaklandırma)
   const balanceByCustomer = useMemo(() => {
-    const map = new Map<number, number>();
+    const salesTotalMap = new Map<number, number>();
+    const salesPaidMap = new Map<number, number>();
     for (const s of allSales) {
       if (s.iptal) continue;
-      const remaining = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+      salesTotalMap.set(s.customerId, (salesTotalMap.get(s.customerId) || 0) + (s.totalAmount || 0));
+      salesPaidMap.set(s.customerId, (salesPaidMap.get(s.customerId) || 0) + (s.paidAmount || 0));
+    }
+
+    const nameToId = new Map<string, number>();
+    for (const c of customers) {
+      const k = (c.fullName || "").trim().toLocaleLowerCase("tr-TR");
+      if (k) nameToId.set(k, c.id);
+    }
+
+    const standaloneDebitMap = new Map<number, number>();
+    const voucherPaidMap = new Map<number, number>();
+    for (const v of allAccountVouchers) {
+      const amt = v.toplamTutar || v.tutar || 0;
+      if (amt <= 0) continue;
+      const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+      const nameCandidates = [v.musteriAdi, v.borcluHesapAdi, v.alacakliHesapAdi];
+      let cid: number | undefined;
+      for (const cand of nameCandidates) {
+        const k = (cand || "").trim().toLocaleLowerCase("tr-TR");
+        if (k && nameToId.has(k)) {
+          cid = nameToId.get(k);
+          break;
+        }
+      }
+      if (!cid) continue;
+      if (ft.includes("borçlandırma") && !v.satisNo) {
+        standaloneDebitMap.set(cid, (standaloneDebitMap.get(cid) || 0) + amt);
+      } else if (ft.includes("tahsilat") || ft.includes("alacaklandırma")) {
+        voucherPaidMap.set(cid, (voucherPaidMap.get(cid) || 0) + amt);
+      }
+    }
+
+    const map = new Map<number, number>();
+    for (const c of customers) {
+      const total = (salesTotalMap.get(c.id) || 0) + (standaloneDebitMap.get(c.id) || 0);
+      const paid = Math.max(salesPaidMap.get(c.id) || 0, voucherPaidMap.get(c.id) || 0);
+      const remaining = Math.max(0, total - paid);
       if (remaining > 0) {
-        map.set(s.customerId, (map.get(s.customerId) || 0) + remaining);
+        map.set(c.id, remaining);
       }
     }
     return map;
-  }, [allSales]);
+  }, [allSales, allAccountVouchers, customers]);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -302,21 +340,6 @@ function MusterilerContent() {
       .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || ""));
   }, [allSales, selectedId]);
 
-  const customerTotals = useMemo(() => {
-    let total = 0;
-    let paid = 0;
-    for (const s of customerSales) {
-      if (s.iptal) continue;
-      total += s.totalAmount || 0;
-      paid += s.paidAmount || 0;
-    }
-    return {
-      total,
-      paid,
-      remaining: Math.max(0, total - paid),
-    };
-  }, [customerSales]);
-
   const customerVouchers = useMemo(() => {
     if (!selectedCustomer) return [];
     const nameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
@@ -331,6 +354,34 @@ function MusterilerContent() {
       })
       .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || ""));
   }, [allAccountVouchers, selectedCustomer, customerSales]);
+
+  const customerTotals = useMemo(() => {
+    let salesTotal = 0;
+    let salesPaid = 0;
+    for (const s of customerSales) {
+      if (s.iptal) continue;
+      salesTotal += s.totalAmount || 0;
+      salesPaid += s.paidAmount || 0;
+    }
+    let standaloneDebit = 0;
+    let voucherPaid = 0;
+    for (const v of customerVouchers) {
+      const amt = v.toplamTutar || v.tutar || 0;
+      const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+      if (ft.includes("borçlandırma") && !v.satisNo) {
+        standaloneDebit += amt;
+      } else if (ft.includes("tahsilat") || ft.includes("alacaklandırma")) {
+        voucherPaid += amt;
+      }
+    }
+    const total = salesTotal + standaloneDebit;
+    const paid = Math.max(salesPaid, voucherPaid);
+    return {
+      total,
+      paid,
+      remaining: Math.max(0, total - paid),
+    };
+  }, [customerSales, customerVouchers]);
 
   const customerAddresses = useMemo(
     () => selectedCustomer?.addresses || [],
@@ -621,6 +672,24 @@ function MusterilerContent() {
           }),
         });
         if (!saleRes.ok) throw new Error("Satış bakiyesi güncellenemedi");
+      }
+
+      // Sync matching customer cari account credit so Kasa & Finans stay in sync
+      const custNameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
+      const matchedAcc = (data?.accounts || []).find(
+        (a) =>
+          a.type === "Müşteri" &&
+          (a.name || "").trim().toLocaleLowerCase("tr-TR") === custNameLower
+      );
+      if (matchedAcc) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: matchedAcc.id,
+            credit: Math.round(((matchedAcc.credit || 0) + amount) * 100) / 100,
+          }),
+        });
       }
 
       await refresh();
