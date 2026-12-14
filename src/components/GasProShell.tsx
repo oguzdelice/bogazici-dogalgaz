@@ -24,7 +24,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { MAIN_NAV_ITEMS, SEARCH_OPTIONS } from "@/lib/gaspro-menus";
+import { MAIN_NAV_ITEMS, SEARCH_OPTIONS, STANDARD_STEP_LIBRARY } from "@/lib/gaspro-menus";
 import { useGasPro } from "@/components/GasProContext";
 import type { AccountItem, CompanyRecord, Customer, Sale } from "@/types/gaspro";
 
@@ -250,26 +250,36 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
 
           if (item.id === "satislar") {
             const isSalesOpen = salesExpanded ?? isActive;
-            const currentKod = searchParams.get("kod") || "";
-            const sidebarJobCodes = (data?.catalogs || [])
-              .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
-              .map((c) => {
-                const desc = (c.description || "").trim();
-                const nm = (c.name || "").trim();
-                const m = desc.match(/Kod:\s*(\d+)/i);
-                const nameIsNum = /^\d+$/.test(nm);
-                const code = m ? m[1] : nameIsNum ? nm : nm;
-                const numCode = /^\d+$/.test(code) ? Number(code) : Number.MAX_SAFE_INTEGER;
-                const title = nameIsNum
-                  ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm
-                  : nm;
-                return { code, numCode, title };
-              })
-              .sort((a, b) =>
-                a.numCode !== b.numCode
-                  ? a.numCode - b.numCode
-                  : a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
-              );
+            const currentAgac = searchParams.get("agac") || "";
+
+            // Collect all active job steps (standard library + any custom steps defined in Ayarlar)
+            const stepMap = new Map<number, string>();
+            for (const st of STANDARD_STEP_LIBRARY) {
+              stepMap.set(st.stageKey, st.label);
+            }
+            for (const c of data?.catalogs || []) {
+              if (c.catalogKey === "is_kodu_adimlari" && c.active !== false && c.description) {
+                try {
+                  const arr = JSON.parse(c.description) as Array<{ stageKey: number; label: string }>;
+                  if (Array.isArray(arr)) {
+                    for (const st of arr) {
+                      if (st.stageKey && st.label && !stepMap.has(st.stageKey)) {
+                        stepMap.set(st.stageKey, st.label);
+                      }
+                    }
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+            }
+            const sidebarSteps = Array.from(stepMap.entries()).map(([stageKey, label]) => ({
+              stageKey,
+              label,
+              count: (data?.sales || []).filter(
+                (s) => !s.closed && !s.iptal && s.stageCode === stageKey
+              ).length,
+            }));
 
             return (
               <div key={item.id} className="space-y-1">
@@ -319,32 +329,38 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                     <Link
                       href="/satislar"
                       onClick={() => setMobileMenuOpen(false)}
-                      className={`block rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                        pathname === "/satislar" && !currentKod
+                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        pathname === "/satislar" && !currentAgac
                           ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
                           : "text-slate-300 hover:bg-white/10 hover:text-white"
                       }`}
                     >
-                      Tüm İşler &amp; Satışlar
+                      <span className="truncate">Tüm İşler &amp; Satışlar</span>
                     </Link>
-                    {sidebarJobCodes.map((jc) => {
-                      const subActive = pathname === "/satislar" && currentKod === jc.code;
+                    {sidebarSteps.map((st) => {
+                      const subActive =
+                        pathname === "/satislar" && currentAgac === String(st.stageKey);
                       return (
                         <Link
-                          key={jc.code}
-                          href={`/satislar?kod=${encodeURIComponent(jc.code)}`}
+                          key={st.stageKey}
+                          href={`/satislar?agac=${st.stageKey}`}
                           onClick={() => setMobileMenuOpen(false)}
-                          title={`Kod: ${jc.code} — ${jc.title}`}
-                          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                          title={st.label}
+                          className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
                             subActive
                               ? "bg-sky-500/25 font-semibold text-white ring-1 ring-sky-300/30"
                               : "text-slate-300 hover:bg-white/10 hover:text-white"
                           }`}
                         >
-                          <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-200">
-                            {jc.code}
-                          </span>
-                          <span className="truncate">{jc.title}</span>
+                          <span className="truncate">{st.label}</span>
+                          {st.count > 0 && (
+                            <span
+                              suppressHydrationWarning
+                              className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-200"
+                            >
+                              {st.count}
+                            </span>
+                          )}
                         </Link>
                       );
                     })}
