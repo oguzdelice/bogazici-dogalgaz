@@ -568,9 +568,19 @@ function CatalogsTab() {
   const items = useMemo(() => {
     const list = allCatalogs.filter((c) => c.catalogKey === selectedKey);
     if (selectedKey === "satis_kodlari") {
-      return [...list].sort((a, b) =>
-        a.name.localeCompare(b.name, "tr", { numeric: true, sensitivity: "base" })
-      );
+      const getNum = (c: { name: string; description?: string }) => {
+        const m = (c.description || "").match(/Kod:\s*(\d+)/i);
+        if (m) return Number(m[1]);
+        if (/^\d+$/.test(c.name.trim())) return Number(c.name.trim());
+        return Number.MAX_SAFE_INTEGER;
+      };
+      return [...list].sort((a, b) => {
+        const na = getNum(a);
+        const nb = getNum(b);
+        return na !== nb
+          ? na - nb
+          : a.name.localeCompare(b.name, "tr", { numeric: true, sensitivity: "base" });
+      });
     }
     return list;
   }, [allCatalogs, selectedKey]);

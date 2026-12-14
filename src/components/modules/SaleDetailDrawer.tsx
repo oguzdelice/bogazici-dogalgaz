@@ -308,24 +308,41 @@ export function SaleDetailDrawer({
   const [tab, setTab] = useState<DrawerTab>("borclandirma_odeme");
   const [saving, setSaving] = useState(false);
 
-  // Catalog job types (`satis_kodlari`) — sorted numerically by code (code first)
+  // Catalog job types (`satis_kodlari`) — extract numeric code, put code first, sort 10, 20, 30...
   const jobTypeOptions = useMemo(() => {
-    const sortByCode = <T extends { code: string }>(arr: T[]) =>
+    const extractJobType = (c: { name: string; description?: string }) => {
+      const desc = (c.description || "").trim();
+      const nm = (c.name || "").trim();
+      const descCodeMatch = desc.match(/Kod:\s*(\d+)/i);
+      const nameIsNum = /^\d+$/.test(nm);
+      const code = descCodeMatch ? descCodeMatch[1] : nameIsNum ? nm : "";
+      const numCode = code ? Number(code) : Number.MAX_SAFE_INTEGER;
+      const title = nameIsNum ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm : nm;
+      const displayName = code ? `Kod: ${code} — ${title}` : title;
+      return {
+        code: code || nm,
+        numCode,
+        name: displayName,
+        labelOnly: title,
+      };
+    };
+
+    const sortByNum = <T extends { numCode: number; code: string }>(arr: T[]) =>
       [...arr].sort((a, b) =>
-        a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
+        a.numCode !== b.numCode
+          ? a.numCode - b.numCode
+          : a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
       );
+
     const fromCatalog = catalogs
       .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
-      .map((c) => ({
-        code: c.name,
-        name: c.description ? `${c.name} — ${c.description}` : c.name,
-        labelOnly: c.description || c.name,
-      }));
-    if (fromCatalog.length > 0) return sortByCode(fromCatalog);
-    return sortByCode(
+      .map(extractJobType);
+    if (fromCatalog.length > 0) return sortByNum(fromCatalog);
+    return sortByNum(
       DEFAULT_JOB_TYPES.map((j) => ({
         code: j.code,
-        name: `${j.code} — ${j.name}`,
+        numCode: Number(j.code) || Number.MAX_SAFE_INTEGER,
+        name: `Kod: ${j.code} — ${j.name}`,
         labelOnly: j.name,
       }))
     );
