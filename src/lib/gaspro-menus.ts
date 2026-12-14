@@ -23,7 +23,8 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
   { id: "satislar", label: "İşler & Satışlar", href: "/satislar", badgeKey: "activeSales" },
   { id: "musteriler", label: "Müşteriler", href: "/musteriler" },
   { id: "stoklar", label: "Stok & Depo", href: "/stoklar" },
-  { id: "hesaplar", label: "Kasa & Finans", href: "/hesaplar" },
+  { id: "kasa", label: "Kasa", href: "/kasa" },
+  { id: "hesaplar", label: "Finans", href: "/hesaplar" },
   { id: "firmalar", label: "Ustalar & Firmalar", href: "/firmalar" },
   { id: "ayarlar", label: "Ayarlar", href: "/ayarlar" },
 ];

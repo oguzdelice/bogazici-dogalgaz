@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Building2,
   CheckCircle2,
   FileCheck2,
   FileSpreadsheet,
@@ -15,7 +14,6 @@ import {
   Repeat2,
   Search,
   Trash2,
-  Users,
   Wallet,
   Wrench,
   X,
@@ -49,6 +47,7 @@ interface VoucherFormState {
 }
 
 interface DebitFormState {
+  mode: "debit" | "credit";
   targetType: "Müşteri" | "Firma";
   search: string;
   accountId: string;
@@ -208,11 +207,15 @@ function createInitialVoucherForm(
   };
 }
 
-function createInitialDebitForm(account?: AccountItem): DebitFormState {
+function createInitialDebitForm(
+  account?: AccountItem,
+  mode: "debit" | "credit" = "debit"
+): DebitFormState {
   const cleanName = account
     ? account.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "").trim()
     : "";
   return {
+    mode,
     targetType: account?.type === "Firma/Usta" ? "Firma" : "Müşteri",
     search: "",
     accountId: account ? String(account.id) : "",
@@ -293,8 +296,7 @@ function getInitialModalKind(yeniParam: string | null, tabParam: string | null):
 function getInitialTab(tabParam: string | null): TabKey {
   if (tabParam === "cari") return "cari";
   if (tabParam === "cek" || tabParam === "senet") return "cek";
-  if (tabParam === "hareketler") return "hareketler";
-  return "kasa";
+  return "hareketler";
 }
 
 function HesaplarContent() {
@@ -672,8 +674,8 @@ function HesaplarContent() {
     setVoucherModalOpen(true);
   };
 
-  const openDebitModal = (account?: AccountItem) => {
-    setDebitForm(createInitialDebitForm(account));
+  const openDebitModal = (account?: AccountItem, mode: "debit" | "credit" = "debit") => {
+    setDebitForm(createInitialDebitForm(account, mode));
     setDebitModalOpen(true);
   };
 
@@ -810,9 +812,14 @@ function HesaplarContent() {
 
   const handleSaveDebit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const isCreditMode = debitForm.mode === "credit";
     const numericAmount = parseTurkishNumber(debitForm.tutar);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      showToast("Lütfen geçerli bir borç tutarı giriniz.");
+      showToast(
+        isCreditMode
+          ? "Lütfen geçerli bir alacak tutarı giriniz."
+          : "Lütfen geçerli bir borç tutarı giriniz."
+      );
       return;
     }
 
@@ -823,8 +830,8 @@ function HesaplarContent() {
     if (!cpName) {
       showToast(
         isCustomer
-          ? "Lütfen borçlandırılacak müşteriyi seçiniz."
-          : "Lütfen borçlandırılacak firmayı seçiniz."
+          ? "Lütfen müşteri seçiniz."
+          : "Lütfen firma seçiniz."
       );
       return;
     }
@@ -856,32 +863,35 @@ function HesaplarContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          fisTuru: "Borçlandırma Fişi",
-          fisNo: nextVoucherNo(vouchers.map((v) => v.fisNo), "BRC"),
+          fisTuru: isCreditMode ? "Alacaklandırma Fişi" : "Borçlandırma Fişi",
+          fisNo: nextVoucherNo(vouchers.map((v) => v.fisNo), isCreditMode ? "ALC" : "BRC"),
           fisTarihi: debitForm.fisTarihi || todayIso(),
-          borcluHesapKodu: accountCode,
-          borcluHesapAdi: matchedAccount?.name || cpName,
-          alacakliHesapKodu: "600.01",
-          alacakliHesapAdi: "Satış / Hizmet Gelirleri",
+          borcluHesapKodu: isCreditMode ? "610.01" : accountCode,
+          borcluHesapAdi: isCreditMode ? "İade / Alacaklandırma" : matchedAccount?.name || cpName,
+          alacakliHesapKodu: isCreditMode ? accountCode : "600.01",
+          alacakliHesapAdi: isCreditMode ? matchedAccount?.name || cpName : "Satış / Hizmet Gelirleri",
           musteriAdi: isCustomer ? cpName : "",
           firmaAdi: isCustomer ? "" : cpName,
-          odemeCinsi: "Cari Borçlandırma",
+          odemeCinsi: isCreditMode ? "Cari Alacaklandırma" : "Cari Borçlandırma",
           tutar: numericAmount,
           kdvTutari: 0,
           toplamTutar: numericAmount,
-          aciklama: debitForm.aciklama.trim() || "Cari hesap borçlandırma",
+          aciklama:
+            debitForm.aciklama.trim() ||
+            (isCreditMode ? "Cari hesap alacaklandırma" : "Cari hesap borçlandırma"),
         }),
       });
-      if (!voucherRes.ok) throw new Error("Borçlandırma fişi kaydedilemedi");
+      if (!voucherRes.ok) throw new Error("Fiş kaydedilemedi");
 
       if (matchedAccount) {
         const patchRes = await fetch("/api/gaspro/accounts", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: matchedAccount.id,
-            debit: (matchedAccount.debit || 0) + numericAmount,
-          }),
+          body: JSON.stringify(
+            isCreditMode
+              ? { id: matchedAccount.id, credit: (matchedAccount.credit || 0) + numericAmount }
+              : { id: matchedAccount.id, debit: (matchedAccount.debit || 0) + numericAmount }
+          ),
         });
         if (!patchRes.ok) throw new Error("Cari hesap bakiyesi güncellenemedi");
       } else {
@@ -892,8 +902,8 @@ function HesaplarContent() {
             type: expectedAccountType,
             code: accountCode,
             name: cpName,
-            debit: numericAmount,
-            credit: 0,
+            debit: isCreditMode ? 0 : numericAmount,
+            credit: isCreditMode ? numericAmount : 0,
             currency: "TRY",
             aktif: true,
           }),
@@ -901,12 +911,20 @@ function HesaplarContent() {
         if (!createAccRes.ok) throw new Error("Cari hesap kartı oluşturulamadı");
       }
 
+      if (isCreditMode && isCustomer) {
+        await applyPaymentToCustomerSales(cpName, numericAmount);
+      }
+
       setDebitModalOpen(false);
       setDebitForm(createInitialDebitForm());
       await refresh();
-      showToast(`${cpName} hesabı ${formatCurrencyTR(numericAmount)} borçlandırıldı.`);
+      showToast(
+        isCreditMode
+          ? `${cpName} hesabı ${formatCurrencyTR(numericAmount)} alacaklandırıldı.`
+          : `${cpName} hesabı ${formatCurrencyTR(numericAmount)} borçlandırıldı.`
+      );
     } catch {
-      showToast("Borçlandırma işlemi kaydedilirken bir hata oluştu.");
+      showToast("Cari işlem kaydedilirken bir hata oluştu.");
     } finally {
       setSaving(false);
     }
@@ -1209,20 +1227,18 @@ function HesaplarContent() {
 
   return (
     <div className="space-y-6">
-      {/* Header & 5 Quick Actions */}
+      {/* Header & 6 Finance Actions */}
       <div className="flex flex-col gap-4 rounded-2xl border border-teal-100 border-l-4 border-l-teal-600 bg-gradient-to-r from-teal-50/85 via-white to-indigo-50/40 p-5 shadow-xs xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm">
-            <Wallet className="h-6 w-6" />
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-blue-600 text-white shadow-sm">
+            <Landmark className="h-6 w-6" />
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Ön Muhasebe &amp; Finans
+              Finans
             </h1>
             <p className="mt-0.5 text-sm text-slate-600">
-              <strong className="text-teal-700">{cariAccounts.length}</strong> cari hesap •{" "}
-              <strong className="text-indigo-700">{summary.portfoyAdet}</strong> portföyde çek/senet •{" "}
-              <strong className="text-slate-800">{vouchers.length}</strong> hareket
+              Tahsilat, ödeme, borçlandırma, alacaklandırma, çek, senet ve ciro işlemleri
             </p>
           </div>
         </div>
@@ -1244,11 +1260,19 @@ function HesaplarContent() {
           </button>
           <button
             type="button"
-            onClick={() => openDebitModal()}
+            onClick={() => openDebitModal(undefined, "debit")}
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-amber-700"
           >
             <PlusCircle className="h-4 w-4" />
-            Borçlandır
+            Borçlandırma
+          </button>
+          <button
+            type="button"
+            onClick={() => openDebitModal(undefined, "credit")}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-sky-700"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Alacaklandırma
           </button>
           <button
             type="button"
@@ -1266,46 +1290,6 @@ function HesaplarContent() {
             Ciro Et
           </button>
         </div>
-      </div>
-
-      {/* 4 Big Finance Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard
-          title="Nakit Kasa"
-          value={formatCurrencyTR(summary.nakitKasa)}
-          subtitle="Güncel nakit kasa mevcudu"
-          icon={<Wallet className="h-5 w-5 text-emerald-700" />}
-          iconBg="bg-emerald-100/80"
-          accentClass="border-emerald-200/70 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/45 to-white"
-          valueColor="text-slate-900"
-        />
-        <SummaryCard
-          title="Banka"
-          value={formatCurrencyTR(summary.banka)}
-          subtitle="Banka hesapları toplamı"
-          icon={<Landmark className="h-5 w-5 text-blue-700" />}
-          iconBg="bg-blue-100/80"
-          accentClass="border-blue-200/70 border-t-4 border-t-blue-500 bg-gradient-to-b from-blue-50/45 to-white"
-          valueColor="text-slate-900"
-        />
-        <SummaryCard
-          title="Müşteri Alacakları (Cari)"
-          value={formatCurrencyTR(summary.musteriAlacak)}
-          subtitle="Açık müşteri cari bakiyeleri"
-          icon={<Users className="h-5 w-5 text-amber-700" />}
-          iconBg="bg-amber-100/80"
-          accentClass="border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white"
-          valueColor={summary.musteriAlacak > 0 ? "text-amber-700" : "text-slate-900"}
-        />
-        <SummaryCard
-          title="Usta / Firma Borçları (Cari)"
-          value={formatCurrencyTR(summary.ustaFirmaBorc)}
-          subtitle="Ödenecek usta & tedarikçi cari"
-          icon={<Building2 className="h-5 w-5 text-rose-700" />}
-          iconBg="bg-rose-100/80"
-          accentClass="border-rose-200/70 border-t-4 border-t-rose-500 bg-gradient-to-b from-rose-50/45 to-white"
-          valueColor={summary.ustaFirmaBorc > 0 ? "text-rose-700" : "text-slate-900"}
-        />
       </div>
 
       {/* Portfolio Çek / Senet Compact Summary Strip */}
@@ -1356,10 +1340,9 @@ function HesaplarContent() {
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
-                { id: "kasa", label: "Kasa & Banka" },
-                { id: "cari", label: `Cari Hesaplar (${cariAccounts.length})` },
+                { id: "hareketler", label: `Tüm İşlemler (${vouchers.length})` },
                 { id: "cek", label: `Çek & Senet / Ciro (${instrumentVouchers.length})` },
-                { id: "hareketler", label: `Tüm Hareketler (${vouchers.length})` },
+                { id: "cari", label: `Cari Hesaplar (${cariAccounts.length})` },
               ] as const
             ).map((tab) => (
               <button
@@ -2221,11 +2204,15 @@ function HesaplarContent() {
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-amber-100 bg-amber-50/50 px-6 py-4 rounded-t-2xl">
+            <div className={`flex items-center justify-between border-b px-6 py-4 rounded-t-2xl ${debitForm.mode === "credit" ? "border-sky-100 bg-sky-50/50" : "border-amber-100 bg-amber-50/50"}`}>
               <div>
-                <h2 className="text-lg font-bold text-slate-900">Cari Hesap Borçlandır</h2>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {debitForm.mode === "credit" ? "Cari Hesap Alacaklandır" : "Cari Hesap Borçlandır"}
+                </h2>
                 <p className="text-xs text-slate-600">
-                  Müşteri veya firma cari hesabına borç fişi işler ve bakiyeyi günceller.
+                  {debitForm.mode === "credit"
+                    ? "Müşteri veya firma cari hesabına alacak fişi işler ve bakiyeyi günceller."
+                    : "Müşteri veya firma cari hesabına borç fişi işler ve bakiyeyi günceller."}
                 </p>
               </div>
               <button
@@ -2460,9 +2447,17 @@ function HesaplarContent() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-10 rounded-xl bg-amber-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-amber-700 disabled:opacity-60"
+                  className={`h-10 rounded-xl px-5 text-sm font-semibold text-white shadow-xs transition-colors disabled:opacity-60 ${
+                    debitForm.mode === "credit"
+                      ? "bg-sky-600 hover:bg-sky-700"
+                      : "bg-amber-600 hover:bg-amber-700"
+                  }`}
                 >
-                  {saving ? "İşleniyor..." : "Borçlandır"}
+                  {saving
+                    ? "İşleniyor..."
+                    : debitForm.mode === "credit"
+                      ? "Alacaklandır"
+                      : "Borçlandır"}
                 </button>
               </div>
             </form>

@@ -21,6 +21,7 @@ import {
   Settings,
   User,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { MAIN_NAV_ITEMS, SEARCH_OPTIONS } from "@/lib/gaspro-menus";
@@ -41,6 +42,7 @@ const NAV_ICONS: Record<string, React.ReactNode> = {
   satislar: <Briefcase className="h-4 w-4 shrink-0" />,
   musteriler: <Users className="h-4 w-4 shrink-0" />,
   stoklar: <Package className="h-4 w-4 shrink-0" />,
+  kasa: <Wallet className="h-4 w-4 shrink-0" />,
   hesaplar: <Landmark className="h-4 w-4 shrink-0" />,
   firmalar: <Building2 className="h-4 w-4 shrink-0" />,
   ayarlar: <Settings className="h-4 w-4 shrink-0" />,
@@ -62,6 +64,10 @@ const NAV_ICON_BADGE_STYLES: Record<string, { idle: string; active: string }> = 
   stoklar: {
     idle: "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/25 group-hover:bg-amber-500/30",
     active: "bg-amber-400/30 text-white ring-1 ring-amber-200/40",
+  },
+  kasa: {
+    idle: "bg-green-500/20 text-green-300 ring-1 ring-green-400/25 group-hover:bg-green-500/30",
+    active: "bg-green-400/30 text-white ring-1 ring-green-200/40",
   },
   hesaplar: {
     idle: "bg-teal-500/20 text-teal-300 ring-1 ring-teal-400/25 group-hover:bg-teal-500/30",
