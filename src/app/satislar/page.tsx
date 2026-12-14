@@ -2,16 +2,18 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Briefcase, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
+import { Briefcase, Check, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import {
   ACTIVE_SALE_STAGES,
   SaleDetailDrawer,
+  computeNextActiveStage,
   formatDateTR,
   getStageDef,
   normalizePaymentMethod,
 } from "@/components/modules/SaleDetailDrawer";
-import type { Sale } from "@/types/gaspro";
+import { getStepsForSaleCode } from "@/lib/gaspro-menus";
+import type { Sale, SaleStepRow } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
 
@@ -173,16 +175,75 @@ function SatislarContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered.length]);
 
-  const updateStage = async (id: number, newStageCode: number) => {
-    const st = getStageDef(newStageCode);
-    const targetSale = (data?.sales || []).find((s) => s.id === id);
+  const approveCurrentStage = async (sale: Sale) => {
+    const template = getStepsForSaleCode(sale.saleCode, data?.catalogs);
+    const existing = sale.steps || [];
+    const today = new Date().toISOString().slice(0, 10);
 
-    // Malzeme Sevk (stageKey=1) aktif olduğunda stok kontrolü + düşümü
-    if (newStageCode === 1 && targetSale && (targetSale.materials || []).length > 0) {
+    const normalizedSteps: SaleStepRow[] = template.map((st) => {
+      const match = existing.find(
+        (row) =>
+          row.id === st.stageKey ||
+          row.isTanimi.toLowerCase().includes(st.label.toLowerCase()) ||
+          st.label.toLowerCase().includes(row.isTanimi.toLowerCase())
+      );
+      if (match) {
+        return {
+          ...match,
+          id: st.stageKey,
+          isTanimi: st.label,
+          sorumluBolum: match.sorumluBolum || st.dept,
+        };
+      }
+      return {
+        id: st.stageKey,
+        isTanimi: st.label,
+        sorumluBolum: st.dept,
+        isiYapan: sale.ustasi || sale.salesperson || "",
+        tarih: "",
+        terminTarihi: "",
+        tamamlandi: false,
+      };
+    });
+
+    // Find current active step (prefer matching sale.stageCode if incomplete, else first incomplete)
+    let targetIdx = normalizedSteps.findIndex(
+      (row) => row.id === sale.stageCode && !row.tamamlandi
+    );
+    if (targetIdx === -1) {
+      targetIdx = normalizedSteps.findIndex((row) => !row.tamamlandi);
+    }
+    if (targetIdx === -1) {
+      showToast("Bu işin tüm aşamaları zaten tamamlanmış.");
+      return;
+    }
+
+    const currentStep = normalizedSteps[targetIdx];
+    const isDispatchStep =
+      currentStep.id === 1 ||
+      currentStep.isTanimi.toLowerCase().includes("malzeme sevk");
+
+    // Malzeme Sevk (id=1) onaylanırken stok kontrolü + otomatik stok düşümü + çıkış fişi
+    if (isDispatchStep && (sale.materials || []).length > 0) {
       const stocks = data?.stocks || [];
       const missing: string[] = [];
       const bulkUpdates: Array<{ id: number; quantity: number }> = [];
-      for (const m of targetSale.materials || []) {
+      const voucherLines: Array<{
+        id: number;
+        stokKodu: string;
+        stokAdi: string;
+        seriNo: string;
+        miktar: number;
+        birimFiyat: number;
+        iskontoOrani: number;
+        kdvOrani: number;
+        tutar: number;
+        kdvTutari: number;
+        toplamTutar: number;
+      }> = [];
+      let lineIdx = 1;
+
+      for (const m of sale.materials || []) {
         const reqQty = Math.max(1, Number(m.miktar) || 1);
         const sc = stocks.find(
           (s) =>
@@ -194,48 +255,103 @@ function SatislarContent() {
         } else {
           const ex = bulkUpdates.find((b) => b.id === sc.id);
           const cur = ex ? ex.quantity : sc.quantity;
-          if (ex) ex.quantity = Math.max(0, cur - reqQty);
-          else bulkUpdates.push({ id: sc.id, quantity: Math.max(0, cur - reqQty) });
+          const nextQty = Math.max(0, cur - reqQty);
+          if (ex) ex.quantity = nextQty;
+          else bulkUpdates.push({ id: sc.id, quantity: nextQty });
+
+          const unitPrice = m.tutari || sc.unitPrice || 0;
+          const lineTotal = reqQty * unitPrice;
+          voucherLines.push({
+            id: lineIdx++,
+            stokKodu: sc.code,
+            stokAdi: sc.name,
+            seriNo: m.seriNo || "",
+            miktar: reqQty,
+            birimFiyat: unitPrice,
+            iskontoOrani: 0,
+            kdvOrani: sc.kdvOrani ?? 20,
+            tutar: lineTotal,
+            kdvTutari: Math.round(lineTotal * 0.2 * 100) / 100,
+            toplamTutar: Math.round(lineTotal * 1.2 * 100) / 100,
+          });
         }
       }
+
       if (missing.length > 0) {
         showToast(`Stokta bu malzeme yok! (${missing.join(", ")})`);
         return;
       }
+
       if (bulkUpdates.length > 0) {
-        await fetch("/api/gaspro/stocks", {
+        const stRes = await fetch("/api/gaspro/stocks", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bulkUpdates }),
         });
+        if (!stRes.ok) {
+          showToast("Stok düşümü sırasında hata oluştu.");
+          return;
+        }
+        const subTotal = voucherLines.reduce((acc, l) => acc + l.tutar, 0);
+        const kdvTotal = voucherLines.reduce((acc, l) => acc + l.kdvTutari, 0);
+        await fetch("/api/gaspro/stockVouchers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fisTipi: "Stok Çıkış Fişi",
+            depo: "GENEL DEPO",
+            tarih: today,
+            musteriAdi: sale.customerName || "",
+            projeNo: sale.saleNo,
+            aciklama: `${sale.saleNo} Malzeme Sevk otomatik stok çıkışı`,
+            lines: voucherLines,
+            tutar: subTotal,
+            iskonto: 0,
+            kdv: kdvTotal,
+            genelToplam: subTotal + kdvTotal,
+            createdAt: today,
+          }),
+        });
       }
     }
+
+    const nextSteps = normalizedSteps.map((row, idx) =>
+      idx === targetIdx
+        ? { ...row, tamamlandi: true, tarih: row.tarih || today }
+        : row
+    );
+    const nextStage = computeNextActiveStage(nextSteps);
 
     try {
       const res = await fetch("/api/gaspro/sales", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id,
-          stageCode: st.stageKey,
-          stageName: st.fullLabel,
+          id: sale.id,
+          steps: nextSteps,
+          stageCode: nextStage.stageCode,
+          stageName: nextStage.stageName,
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Aşama güncellenemedi.");
+        throw new Error(err.error || "Aşama onaylanamadı.");
       }
       await refresh();
-      showToast(
-        newStageCode === 1
-          ? `Aşama "Malzeme Sevk" oldu ve malzemeler stoktan düşüldü.`
-          : `Aşama "${st.label}" olarak güncellendi.`
-      );
+      if (nextStage.allCompleted) {
+        showToast(`${sale.saleNo} — Tüm aşamalar tamamlandı!`);
+      } else {
+        showToast(
+          isDispatchStep
+            ? `"Malzeme Sevk" onaylandı, stoktan düşüldü → Sıradaki: ${nextStage.stageName}`
+            : `"${currentStep.isTanimi}" onaylandı → Sıradaki: ${nextStage.stageName}`
+        );
+      }
     } catch (error) {
       showToast(
         error instanceof Error
           ? error.message
-          : "Aşama güncellenirken bir hata oluştu."
+          : "Aşama onaylanırken bir hata oluştu."
       );
     }
   };
@@ -457,7 +573,12 @@ function SatislarContent() {
                   const doneCount = stepsList.filter((st) => st.tamamlandi).length;
                   const allStepsDone =
                     s.stageName === "Tamamlandı" ||
-                    (stepsList.length >= 6 && doneCount === stepsList.length);
+                    (stepsList.length > 0 && doneCount === stepsList.length);
+                  const currentStageLabel =
+                    ACTIVE_SALE_STAGES.find((st) => st.stageKey === s.stageCode)
+                      ?.label ||
+                    s.stageName ||
+                    `Aşama ${s.stageCode}`;
                   const payMethod = normalizePaymentMethod(
                     s.odemeSekli || s.kabulOdemeSekli
                   );
@@ -513,35 +634,27 @@ function SatislarContent() {
                         <div className="flex flex-col items-start gap-1">
                           <div className="flex items-center gap-1.5">
                             {allStepsDone ? (
-                              <span className="inline-flex h-8 items-center rounded-full border border-emerald-300 bg-emerald-100 px-3 text-xs font-bold text-emerald-800">
-                                Tamamlandı (6/6)
+                              <span className="inline-flex h-8 items-center gap-1 rounded-full border border-emerald-300 bg-emerald-100 px-3 text-xs font-bold text-emerald-800">
+                                <Check className="h-3.5 w-3.5" />
+                                Tamamlandı{stepsList.length > 0 ? ` (${stepsList.length}/${stepsList.length})` : ""}
                               </span>
                             ) : (
-                              <select
-                                aria-label={`${s.saleNo} aşaması`}
-                                value={s.stageCode}
-                                onChange={(e) =>
-                                  updateStage(s.id, Number(e.target.value))
-                                }
-                                className={`h-8 rounded-full border px-3 text-xs font-bold focus:outline-none ${stDef.badgeClass}`}
-                              >
-                                {!ACTIVE_SALE_STAGES.some(
-                                  (st) => st.stageKey === s.stageCode
-                                ) && (
-                                  <option value={s.stageCode}>
-                                    {s.stageName || `Aşama ${s.stageCode}`}
-                                  </option>
-                                )}
-                                {ACTIVE_SALE_STAGES.map((st) => (
-                                  <option
-                                    key={st.stageKey}
-                                    value={st.stageKey}
-                                    className="bg-white text-slate-900"
-                                  >
-                                    {st.label}
-                                  </option>
-                                ))}
-                              </select>
+                              <>
+                                <span
+                                  className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-bold ${stDef.badgeClass}`}
+                                >
+                                  {currentStageLabel}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => approveCurrentStage(s)}
+                                  title={`"${currentStageLabel}" aşamasını onayla ve sonraki adıma geç`}
+                                  aria-label={`${s.saleNo} ${currentStageLabel} aşamasını onayla`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-300 bg-emerald-50 text-emerald-700 shadow-2xs transition hover:bg-emerald-600 hover:text-white"
+                                >
+                                  <Check className="h-4 w-4" />
+                                </button>
+                              </>
                             )}
                           </div>
                           {!allStepsDone && stepsList.length > 0 && (
