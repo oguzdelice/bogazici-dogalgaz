@@ -26,6 +26,7 @@ function SatislarContent() {
   const searchParams = useSearchParams();
   const agacParam = searchParams.get("agac");
   const kapaliParam = searchParams.get("kapali");
+  const kodParam = searchParams.get("kod") || "";
   const araParam = searchParams.get("ara") || "";
   const yeniParam = searchParams.get("yeni");
   const customerIdParam = searchParams.get("customerId");
@@ -87,11 +88,41 @@ function SatislarContent() {
     return map;
   }, [scopedByStatus]);
 
+  const activeJobCodeMeta = useMemo(() => {
+    if (!kodParam) return null;
+    const found = (data?.catalogs || []).find((c) => {
+      if (c.catalogKey !== "satis_kodlari") return false;
+      const desc = (c.description || "").trim();
+      const nm = (c.name || "").trim();
+      const m = desc.match(/Kod:\s*(\d+)/i);
+      const code = m ? m[1] : /^\d+$/.test(nm) ? nm : nm;
+      return code === kodParam;
+    });
+    if (!found) return { code: kodParam, title: "" };
+    const nm = (found.name || "").trim();
+    const desc = (found.description || "").trim();
+    const title = /^\d+$/.test(nm) ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() : nm;
+    return { code: kodParam, title };
+  }, [kodParam, data?.catalogs]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedByStatus.filter((s) => {
       if (stageFilter !== "all" && String(s.stageCode) !== stageFilter) {
         return false;
+      }
+      if (kodParam) {
+        const sc = (s.saleCode || "").trim();
+        const isAdi = (s.satisIsAdi || "").trim().toLowerCase();
+        const codeMatch =
+          sc === kodParam ||
+          sc.startsWith(`${kodParam} `) ||
+          sc.startsWith(`${kodParam}-`) ||
+          sc.startsWith(`${kodParam}—`);
+        const titleMatch =
+          activeJobCodeMeta?.title &&
+          isAdi.includes(activeJobCodeMeta.title.toLowerCase());
+        if (!codeMatch && !titleMatch) return false;
       }
       if (q) {
         return (
@@ -102,12 +133,13 @@ function SatislarContent() {
           (s.aboneNo || "").toLowerCase().includes(q) ||
           (s.ustasi || "").toLowerCase().includes(q) ||
           (s.satisIsAdi || "").toLowerCase().includes(q) ||
+          (s.saleCode || "").toLowerCase().includes(q) ||
           (s.neighborhood || "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [scopedByStatus, stageFilter, search]);
+  }, [scopedByStatus, stageFilter, kodParam, activeJobCodeMeta, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);

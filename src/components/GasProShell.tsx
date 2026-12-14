@@ -92,6 +92,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [salesExpanded, setSalesExpanded] = useState<boolean | null>(null);
   const [settingsExpanded, setSettingsExpanded] = useState<boolean | null>(null);
   const {
     data,
@@ -246,6 +247,112 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
             idle: "bg-sky-500/20 text-sky-300",
             active: "bg-white/20 text-white",
           };
+
+          if (item.id === "satislar") {
+            const isSalesOpen = salesExpanded ?? isActive;
+            const currentKod = searchParams.get("kod") || "";
+            const sidebarJobCodes = (data?.catalogs || [])
+              .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
+              .map((c) => {
+                const desc = (c.description || "").trim();
+                const nm = (c.name || "").trim();
+                const m = desc.match(/Kod:\s*(\d+)/i);
+                const nameIsNum = /^\d+$/.test(nm);
+                const code = m ? m[1] : nameIsNum ? nm : nm;
+                const numCode = /^\d+$/.test(code) ? Number(code) : Number.MAX_SAFE_INTEGER;
+                const title = nameIsNum
+                  ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm
+                  : nm;
+                return { code, numCode, title };
+              })
+              .sort((a, b) =>
+                a.numCode !== b.numCode
+                  ? a.numCode - b.numCode
+                  : a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
+              );
+
+            return (
+              <div key={item.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setSalesExpanded(!isSalesOpen)}
+                  aria-expanded={isSalesOpen}
+                  className={`group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                    isActive
+                      ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
+                      : "text-slate-200 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        isActive ? iconBadge.active : iconBadge.idle
+                      }`}
+                    >
+                      {NAV_ICONS[item.id]}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {showBadge && (
+                      <span
+                        suppressHydrationWarning
+                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                          isActive
+                            ? "bg-white/25 text-white ring-1 ring-white/30"
+                            : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30"
+                        }`}
+                      >
+                        {activeSalesCount}
+                      </span>
+                    )}
+                    {isSalesOpen ? (
+                      <ChevronDown className="h-4 w-4 text-sky-200" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-slate-300" />
+                    )}
+                  </span>
+                </button>
+
+                {isSalesOpen && (
+                  <div className="ml-5 max-h-72 space-y-0.5 overflow-y-auto border-l border-white/15 pl-3 pt-0.5 pr-1">
+                    <Link
+                      href="/satislar"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`block rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        pathname === "/satislar" && !currentKod
+                          ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
+                          : "text-slate-300 hover:bg-white/10 hover:text-white"
+                      }`}
+                    >
+                      Tüm İşler &amp; Satışlar
+                    </Link>
+                    {sidebarJobCodes.map((jc) => {
+                      const subActive = pathname === "/satislar" && currentKod === jc.code;
+                      return (
+                        <Link
+                          key={jc.code}
+                          href={`/satislar?kod=${encodeURIComponent(jc.code)}`}
+                          onClick={() => setMobileMenuOpen(false)}
+                          title={`Kod: ${jc.code} — ${jc.title}`}
+                          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                            subActive
+                              ? "bg-sky-500/25 font-semibold text-white ring-1 ring-sky-300/30"
+                              : "text-slate-300 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-200">
+                            {jc.code}
+                          </span>
+                          <span className="truncate">{jc.title}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
 
           if (item.id === "ayarlar") {
             const isSettingsOpen = settingsExpanded ?? isActive;
