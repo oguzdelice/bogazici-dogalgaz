@@ -1235,7 +1235,7 @@ function HesaplarContent() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Finans
+              Ön Muhasebe
             </h1>
             <p className="mt-0.5 text-sm text-slate-600">
               Tahsilat, ödeme, borçlandırma, alacaklandırma, çek, senet ve ciro işlemleri

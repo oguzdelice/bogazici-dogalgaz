@@ -24,7 +24,7 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
   { id: "musteriler", label: "Müşteriler", href: "/musteriler" },
   { id: "stoklar", label: "Stok & Depo", href: "/stoklar" },
   { id: "kasa", label: "Kasa", href: "/kasa" },
-  { id: "hesaplar", label: "Finans", href: "/hesaplar" },
+  { id: "hesaplar", label: "Ön Muhasebe", href: "/hesaplar" },
   { id: "firmalar", label: "Ustalar & Firmalar", href: "/firmalar" },
   { id: "ayarlar", label: "Ayarlar", href: "/ayarlar" },
 ];
