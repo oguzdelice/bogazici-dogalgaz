@@ -1,13 +1,19 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
+  ClipboardList,
+  Edit3,
   KeyRound,
   Layers,
   Loader2,
   Plus,
   Power,
+  Save,
   Settings,
   Shield,
   Trash2,
@@ -16,6 +22,11 @@ import {
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
+import {
+  getStepsForSaleCode,
+  STANDARD_STEP_LIBRARY,
+  type SaleCodeStepDef,
+} from "@/lib/gaspro-menus";
 
 interface ManagedUser {
   id: number;
@@ -740,12 +751,477 @@ function CatalogsTab() {
   );
 }
 
+function JobCodesWorkflowTab() {
+  const { data, refresh, showToast, confirmDelete } = useGasPro();
+  const allCatalogs = useMemo(() => data?.catalogs || [], [data?.catalogs]);
+
+  const jobCodes = useMemo(() => {
+    const list = allCatalogs
+      .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
+      .map((c) => {
+        const desc = (c.description || "").trim();
+        const nm = (c.name || "").trim();
+        const m = desc.match(/Kod:\s*(\d+)/i);
+        const nameIsNum = /^\d+$/.test(nm);
+        const code = m ? m[1] : nameIsNum ? nm : nm;
+        const numCode = /^\d+$/.test(code) ? Number(code) : Number.MAX_SAFE_INTEGER;
+        const title = nameIsNum ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm : nm;
+        const steps = getStepsForSaleCode(code, allCatalogs);
+        return {
+          id: c.id,
+          code,
+          numCode,
+          title,
+          steps,
+        };
+      });
+
+    return list.sort((a, b) =>
+      a.numCode !== b.numCode
+        ? a.numCode - b.numCode
+        : a.code.localeCompare(b.code, "tr", { numeric: true, sensitivity: "base" })
+    );
+  }, [allCatalogs]);
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [codeInput, setCodeInput] = useState("");
+  const [titleInput, setTitleInput] = useState("");
+  const [stepList, setStepList] = useState<SaleCodeStepDef[]>([
+    STANDARD_STEP_LIBRARY[0],
+    STANDARD_STEP_LIBRARY[1],
+    STANDARD_STEP_LIBRARY[8],
+  ]);
+  const [customStepLabel, setCustomStepLabel] = useState("");
+  const [customStepDept, setCustomStepDept] = useState("Proje");
+  const [saving, setSaving] = useState(false);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setCodeInput("");
+    setTitleInput("");
+    setStepList([
+      STANDARD_STEP_LIBRARY[0],
+      STANDARD_STEP_LIBRARY[1],
+      STANDARD_STEP_LIBRARY[8],
+    ]);
+    setCustomStepLabel("");
+  };
+
+  const startEdit = (item: (typeof jobCodes)[number]) => {
+    setEditingId(item.id);
+    setCodeInput(item.code);
+    setTitleInput(item.title);
+    setStepList(item.steps);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const addStandardStep = (st: SaleCodeStepDef) => {
+    if (stepList.some((s) => s.stageKey === st.stageKey && s.label === st.label)) {
+      showToast("Bu adım zaten listede var.");
+      return;
+    }
+    setStepList((prev) => [...prev, st]);
+  };
+
+  const addCustomStep = () => {
+    const lbl = customStepLabel.trim();
+    if (!lbl) return;
+    const nextKey = 100 + stepList.length + Math.floor(Math.random() * 900);
+    setStepList((prev) => [
+      ...prev,
+      { stageKey: nextKey, label: lbl, dept: customStepDept || "Genel" },
+    ]);
+    setCustomStepLabel("");
+  };
+
+  const moveStep = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= stepList.length) return;
+    setStepList((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(target, 0, moved);
+      return copy;
+    });
+  };
+
+  const removeStep = (index: number) => {
+    setStepList((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = codeInput.trim();
+    const cleanTitle = titleInput.trim();
+    if (!cleanCode || !cleanTitle) {
+      showToast("Lütfen iş kodu ve iş adını girin.");
+      return;
+    }
+    if (stepList.length === 0) {
+      showToast("En az 1 iş adımı ekleyin.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      // 1. Save / Update satis_kodlari entry
+      const existingCodeEntry =
+        editingId !== null
+          ? allCatalogs.find((c) => c.id === editingId)
+          : allCatalogs.find(
+              (c) =>
+                c.catalogKey === "satis_kodlari" &&
+                (c.name.trim() === cleanCode ||
+                  (c.description || "").includes(`Kod: ${cleanCode}`))
+            );
+
+      const codeRes = await fetch("/api/gaspro/catalogs", {
+        method: existingCodeEntry ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          existingCodeEntry
+            ? {
+                id: existingCodeEntry.id,
+                name: cleanTitle,
+                description: `Kod: ${cleanCode}`,
+                active: true,
+              }
+            : {
+                catalogKey: "satis_kodlari",
+                name: cleanTitle,
+                description: `Kod: ${cleanCode}`,
+                active: true,
+              }
+        ),
+      });
+      if (!codeRes.ok) {
+        const err = await codeRes.json().catch(() => ({}));
+        throw new Error(err.error || "İş kodu kaydedilemedi.");
+      }
+
+      // 2. Save / Update is_kodu_adimlari custom workflow
+      const existingStepsEntry = allCatalogs.find(
+        (c) => c.catalogKey === "is_kodu_adimlari" && c.name.trim() === cleanCode
+      );
+      const stepRes = await fetch("/api/gaspro/catalogs", {
+        method: existingStepsEntry ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          existingStepsEntry
+            ? {
+                id: existingStepsEntry.id,
+                name: cleanCode,
+                description: JSON.stringify(stepList),
+                active: true,
+              }
+            : {
+                catalogKey: "is_kodu_adimlari",
+                name: cleanCode,
+                description: JSON.stringify(stepList),
+                active: true,
+              }
+        ),
+      });
+      if (!stepRes.ok) {
+        const err = await stepRes.json().catch(() => ({}));
+        throw new Error(err.error || "İş adımları kaydedilemedi.");
+      }
+
+      await refresh();
+      showToast(`Kod: ${cleanCode} — ${cleanTitle} (${stepList.length} adım) kaydedildi.`);
+      resetForm();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Kayıt sırasında hata oluştu.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteJobCode = (item: (typeof jobCodes)[number]) => {
+    confirmDelete(
+      `"Kod: ${item.code} — ${item.title}" iş kodunu silmek istediğinize emin misiniz?`,
+      async () => {
+        try {
+          const res = await fetch(`/api/gaspro/catalogs?id=${item.id}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("İş kodu silinemedi.");
+          const customSteps = allCatalogs.find(
+            (c) => c.catalogKey === "is_kodu_adimlari" && c.name.trim() === item.code
+          );
+          if (customSteps) {
+            await fetch(`/api/gaspro/catalogs?id=${customSteps.id}`, { method: "DELETE" });
+          }
+          if (editingId === item.id) resetForm();
+          await refresh();
+          showToast(`Kod: ${item.code} silindi.`);
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : "Silme sırasında hata oluştu.");
+        }
+      }
+    );
+  };
+
+  return (
+    <div className="space-y-6 p-5 sm:p-6">
+      <form
+        onSubmit={handleSave}
+        className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50/60 p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {editingId ? `İş Kodunu Düzenle (Kod: ${codeInput})` : "Yeni İş Kodu & İş Adımları Tanımla"}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Her iş koduna özel adım sırasını belirleyin; satış açarken bu adımlar otomatik yüklenir.
+            </p>
+          </div>
+          {editingId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <X className="h-3.5 w-3.5" />
+              Yeni Kayıt Moduna Dön
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              İş Kodu (Sayısal) *
+            </label>
+            <input
+              type="text"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="Örn: 250"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              İş Tipi / Açıklaması *
+            </label>
+            <input
+              type="text"
+              value={titleInput}
+              onChange={(e) => setTitleInput(e.target.value)}
+              placeholder="Örn: Kombi + Montaj + Proje"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Standard step quick-add chips */}
+        <div>
+          <p className="mb-2 text-xs font-semibold text-slate-600">
+            Hazır Adımlardan Ekle (Tıklayarak ekleyin):
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {STANDARD_STEP_LIBRARY.map((st) => (
+              <button
+                key={`${st.stageKey}-${st.label}`}
+                type="button"
+                onClick={() => addStandardStep(st)}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+              >
+                <Plus className="h-3 w-3" />
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Custom step input */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <input
+            type="text"
+            value={customStepLabel}
+            onChange={(e) => setCustomStepLabel(e.target.value)}
+            placeholder="Veya yeni özel adım adı yazın..."
+            className="h-9 sm:col-span-2 rounded-xl border border-slate-200 bg-white px-3 text-xs focus:border-indigo-500 focus:outline-none"
+          />
+          <input
+            type="text"
+            value={customStepDept}
+            onChange={(e) => setCustomStepDept(e.target.value)}
+            placeholder="Sorumlu Bölüm"
+            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs focus:border-indigo-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={addCustomStep}
+            className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Özel Adım Ekle
+          </button>
+        </div>
+
+        {/* Ordered steps list */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+          <p className="text-xs font-bold text-slate-700">
+            Bu İş Kodunun Adım Sırası ({stepList.length} adım):
+          </p>
+          {stepList.length === 0 ? (
+            <p className="py-3 text-center text-xs text-slate-400">
+              Henüz adım eklenmedi. Yukarıdan adım ekleyin.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              {stepList.map((st, idx) => (
+                <div
+                  key={`${st.stageKey}-${idx}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
+                      {idx + 1}
+                    </span>
+                    <span className="font-semibold text-slate-800 truncate">{st.label}</span>
+                    <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                      {st.dept}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => moveStep(idx, -1)}
+                      disabled={idx === 0}
+                      aria-label="Yukarı taşı"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveStep(idx, 1)}
+                      disabled={idx === stepList.length - 1}
+                      aria-label="Aşağı taşı"
+                      className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeStep(idx)}
+                      aria-label="Adımı kaldır"
+                      className="rounded p-1 text-rose-500 hover:bg-rose-50"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {editingId ? "Değişiklikleri Kaydet" : "İş Kodunu Kaydet"}
+          </button>
+        </div>
+      </form>
+
+      {/* Existing job codes list */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-slate-800">
+          Tanımlı İş Kodları ve Adım Düzenleri ({jobCodes.length})
+        </h3>
+        <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          {jobCodes.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-col gap-3 p-4 hover:bg-slate-50/60 sm:flex-row sm:items-start sm:justify-between"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex rounded-lg bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800">
+                    Kod: {item.code}
+                  </span>
+                  <span className="text-sm font-bold text-slate-900">{item.title}</span>
+                  <span className="text-xs text-slate-500">({item.steps.length} adım)</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {item.steps.map((s, idx) => (
+                    <span
+                      key={`${item.id}-${s.stageKey}-${idx}`}
+                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                    >
+                      <span className="font-bold text-indigo-600">{idx + 1}.</span>
+                      {s.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => startEdit(item)}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Edit3 className="h-3.5 w-3.5" />
+                  Düzenle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteJobCode(item)}
+                  aria-label={`Kod ${item.code} sil`}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function AyarlarPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { currentUser } = useGasPro();
   const isAdmin = currentUser?.role === "ADMIN";
-  const [activeTab, setActiveTab] = useState<"sifre" | "kullanicilar" | "tanimlar">("sifre");
+  const tabParam = searchParams.get("tab");
+  const initialTab =
+    tabParam === "is-kodlari" ||
+    tabParam === "kullanicilar" ||
+    tabParam === "tanimlar" ||
+    tabParam === "sifre"
+      ? tabParam
+      : "sifre";
+  const [activeTab, setActiveTab] = useState<
+    "is-kodlari" | "sifre" | "kullanicilar" | "tanimlar"
+  >(initialTab);
 
-  const effectiveTab = activeTab === "kullanicilar" && !isAdmin ? "sifre" : activeTab;
+  const effectiveTab = (() => {
+    const resolved =
+      tabParam === "is-kodlari" ||
+      tabParam === "kullanicilar" ||
+      tabParam === "tanimlar" ||
+      tabParam === "sifre"
+        ? tabParam
+        : activeTab;
+    return resolved === "kullanicilar" && !isAdmin ? "sifre" : resolved;
+  })();
+
+  const selectTab = (t: "is-kodlari" | "sifre" | "kullanicilar" | "tanimlar") => {
+    setActiveTab(t);
+    router.replace(`/ayarlar?tab=${t}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -760,7 +1236,7 @@ export default function AyarlarPage() {
               ? `${currentUser.fullName} (@${currentUser.username}) • ${
                   isAdmin ? "Yönetici" : "Kullanıcı"
                 }`
-              : "Hesap güvenliği ve temel sistem tanımları"}
+              : "Hesap güvenliği, iş kodları ve temel sistem tanımları"}
           </p>
         </div>
       </div>
@@ -769,7 +1245,20 @@ export default function AyarlarPage() {
         <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/50 via-slate-50/60 to-white px-5 py-4 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab("sifre")}
+            onClick={() => selectTab("is-kodlari")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
+              effectiveTab === "is-kodlari"
+                ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
+                : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            İş Kodları &amp; İş Adımları
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectTab("sifre")}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
               effectiveTab === "sifre"
                 ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
@@ -783,7 +1272,7 @@ export default function AyarlarPage() {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => setActiveTab("kullanicilar")}
+              onClick={() => selectTab("kullanicilar")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
                 effectiveTab === "kullanicilar"
                   ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
@@ -797,7 +1286,7 @@ export default function AyarlarPage() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("tanimlar")}
+            onClick={() => selectTab("tanimlar")}
             className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
               effectiveTab === "tanimlar"
                 ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
@@ -809,6 +1298,7 @@ export default function AyarlarPage() {
           </button>
         </div>
 
+        {effectiveTab === "is-kodlari" && <JobCodesWorkflowTab />}
         {effectiveTab === "sifre" && <PasswordTab />}
         {effectiveTab === "kullanicilar" && isAdmin && currentUser && (
           <UsersTab currentUserId={currentUser.id} />

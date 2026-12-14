@@ -253,9 +253,10 @@ function buildStepsForCode(
   saleCode: string,
   existingSteps: SaleStepRow[],
   defaultOwner: string,
-  sale?: Sale | null
+  sale?: Sale | null,
+  catalogs?: Array<{ catalogKey: string; name: string; description?: string; active?: boolean }>
 ): SaleStepRow[] {
-  const template = getStepsForSaleCode(saleCode);
+  const template = getStepsForSaleCode(saleCode, catalogs);
   return template.map((st) => {
     const match = existingSteps.find(
       (row) =>
@@ -283,10 +284,14 @@ function buildStepsForCode(
   });
 }
 
-function buildInitialSteps(sale: Sale | null, initialCode?: string): SaleStepRow[] {
+function buildInitialSteps(
+  sale: Sale | null,
+  initialCode?: string,
+  catalogs?: Array<{ catalogKey: string; name: string; description?: string; active?: boolean }>
+): SaleStepRow[] {
   const code = sale?.saleCode || initialCode || "100";
   const existing = sale?.steps || [];
-  return buildStepsForCode(code, existing, sale?.ustasi || sale?.salesperson || "", sale);
+  return buildStepsForCode(code, existing, sale?.ustasi || sale?.salesperson || "", sale, catalogs);
 }
 
 export interface SaleDetailDrawerProps {
@@ -495,7 +500,7 @@ export function SaleDetailDrawer({
 
   // TAB 3: İş Adımları (SİDAŞ)
   const [steps, setSteps] = useState<SaleStepRow[]>(() =>
-    buildInitialSteps(sale, saleCode)
+    buildInitialSteps(sale, saleCode, catalogs)
   );
   const [stageCode, setStageCode] = useState<number>(() => {
     if (sale) return sale.stageCode || 2;
@@ -677,7 +682,8 @@ export function SaleDetailDrawer({
       code,
       steps,
       ustasi || currentUser?.fullName || "",
-      sale
+      sale,
+      catalogs
     );
     setSteps(nextSteps);
     const nextStage = computeNextActiveStage(nextSteps);

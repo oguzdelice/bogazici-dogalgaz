@@ -172,10 +172,49 @@ export const SALE_CODE_STEP_TEMPLATES: Record<string, SaleCodeStepDef[]> = {
   "240": [STEP_2, STEP_1, STEP_35],
 };
 
-export function getStepsForSaleCode(saleCode?: string | null): SaleCodeStepDef[] {
+export const STANDARD_STEP_LIBRARY: SaleCodeStepDef[] = [
+  STEP_2,
+  STEP_1,
+  STEP_35,
+  STEP_8,
+  STEP_31,
+  STEP_13,
+  STEP_18,
+  STEP_15,
+  STEP_29,
+  { stageKey: 4, label: "İmalat Başlangıç Tarihi", dept: "Depo" },
+  { stageKey: 5, label: "İmalat Bitiş ve Teslim Alma Tarihi", dept: "Proje" },
+  { stageKey: 14, label: "Gaz Açma Talep Tarihi", dept: "Proje" },
+  { stageKey: 21, label: "Kombi Devreye Alma Tarihi", dept: "Muhasebe" },
+];
+
+export function getStepsForSaleCode(
+  saleCode?: string | null,
+  catalogs?: Array<{ catalogKey: string; name: string; description?: string; active?: boolean }>
+): SaleCodeStepDef[] {
   const raw = (saleCode || "").trim();
   const numMatch = raw.match(/(\d+)/);
   const key = numMatch ? numMatch[1] : raw;
+
+  if (key && catalogs && catalogs.length > 0) {
+    const custom = catalogs.find(
+      (c) =>
+        c.catalogKey === "is_kodu_adimlari" &&
+        c.active !== false &&
+        c.name.trim() === key
+    );
+    if (custom?.description) {
+      try {
+        const parsed = JSON.parse(custom.description) as SaleCodeStepDef[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      } catch {
+        // fallback to default template
+      }
+    }
+  }
+
   if (key && SALE_CODE_STEP_TEMPLATES[key]) {
     return SALE_CODE_STEP_TEMPLATES[key];
   }

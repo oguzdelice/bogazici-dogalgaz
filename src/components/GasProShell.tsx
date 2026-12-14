@@ -2,11 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Briefcase,
   Building2,
+  ChevronDown,
+  ChevronRight,
   FileSpreadsheet,
   Flame,
   Landmark,
@@ -83,6 +85,8 @@ function isNavItemActive(href: string, pathname: string): boolean {
 export function GasProShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [settingsExpanded, setSettingsExpanded] = useState<boolean | null>(null);
   const {
     data,
     counts,
@@ -236,6 +240,71 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
             idle: "bg-sky-500/20 text-sky-300",
             active: "bg-white/20 text-white",
           };
+
+          if (item.id === "ayarlar") {
+            const isSettingsOpen = settingsExpanded ?? isActive;
+            const currentTab = searchParams.get("tab") || "sifre";
+            const subItems = [
+              { id: "is-kodlari", label: "İş Kodları & İş Adımları", href: "/ayarlar?tab=is-kodlari" },
+              { id: "sifre", label: "Şifre Değiştirme", href: "/ayarlar?tab=sifre" },
+              ...(currentUser?.role === "ADMIN"
+                ? [{ id: "kullanicilar", label: "Kullanıcı Yönetimi", href: "/ayarlar?tab=kullanicilar" }]
+                : []),
+              { id: "tanimlar", label: "Temel Tanımlar", href: "/ayarlar?tab=tanimlar" },
+            ];
+            return (
+              <div key={item.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setSettingsExpanded(!isSettingsOpen)}
+                  aria-expanded={isSettingsOpen}
+                  className={`group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                    isActive
+                      ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
+                      : "text-slate-200 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                        isActive ? iconBadge.active : iconBadge.idle
+                      }`}
+                    >
+                      {NAV_ICONS[item.id]}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {isSettingsOpen ? (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-sky-200" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
+                  )}
+                </button>
+
+                {isSettingsOpen && (
+                  <div className="ml-5 space-y-1 border-l border-white/15 pl-3 pt-0.5">
+                    {subItems.map((sub) => {
+                      const subActive = pathname === "/ayarlar" && currentTab === sub.id;
+                      return (
+                        <Link
+                          key={sub.id}
+                          href={sub.href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`block rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                            subActive
+                              ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
+                              : "text-slate-300 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          {sub.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
 
           return (
             <Link
