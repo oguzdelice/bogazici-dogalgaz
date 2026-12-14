@@ -31,6 +31,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
 
 function getDatabaseUrl(): string {
+  if (process.env.USE_LOCAL_STORE === "true") return "";
   return (
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||

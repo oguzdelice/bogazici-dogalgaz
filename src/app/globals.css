@@ -3,37 +3,19 @@
 @layer base {
   * {
     box-sizing: border-box;
+    border-color: #e2e8f0;
   }
 
   html {
     font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-    background-color: #f8fafc;
+    background-color: #edf2f8;
     color: #0f172a;
-  }
-
-  /* Comfortable readability for all module tables & forms */
-  main table {
-    font-size: 0.875rem;
-  }
-
-  main th {
-    font-size: 0.8125rem;
-    color: #475569;
-  }
-
-  main td {
-    padding-top: 0.625rem;
-    padding-bottom: 0.625rem;
-  }
-
-  main input:not([type="checkbox"]):not([type="radio"]),
-  main select,
-  main textarea {
-    font-size: 0.875rem;
   }
 }
 

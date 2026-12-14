@@ -1,82 +1,76 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Plus, Save, Trash2 } from "lucide-react";
-import { useGasPro } from "@/components/GasProContext";
-import type { StockVoucherLine } from "@/types/gaspro";
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Boxes,
+  Edit3,
+  History,
+  Minus,
+  Package,
+  Plus,
+  Save,
+  Search,
+  Trash2,
+  TrendingUp,
+  X,
+} from "lucide-react";
+import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import type { StockItem } from "@/types/gaspro";
+
+type MainTab = "kartlar" | "fisler";
+type ModalMode = "product" | "movement";
+type MovementType = "Stok GİRİŞ Fişi" | "Stok ÇIKIŞ Fişi";
+
+interface ProductFormState {
+  id: number | null;
+  code: string;
+  name: string;
+  group1: string;
+  unit: string;
+  quantity: number;
+  criticalQty: number;
+  sonAlisFiyati: number;
+  unitPrice: number;
+}
+
+interface MovementFormState {
+  fisTipi: MovementType;
+  stockId: string;
+  miktar: number;
+  birimFiyat: number;
+  tarih: string;
+  aciklama: string;
+}
 
 const PAGE_SIZE = 50;
 
-const EMPTY_STOCK = {
-  aktif: true,
+const EMPTY_PRODUCT: ProductFormState = {
+  id: null,
   code: "",
   name: "",
-  ozellik: "",
-  unit: "ADET",
-  stokTipi: "Ticari Mal",
   group1: "Kombiler",
-  group2: "",
-  group3: "",
-  barkod: "",
-  orjinalBarkod: "",
-  orjinalKodu: "",
-  orjinalAdi: "",
-  manufacturer: "",
-  maxIndirimOrani: 10,
-  bayiIndirimOrani: 15,
-  kdvOrani: 20,
-  asgariTeklifSayisi: 1,
-  teklifteFiyatsiz: false,
-  serialTracked: true,
-  altSatisAc: false,
-  sonAlisFiyati: 0,
-  ortalamaAlisFiyati: 0,
-  depoFiyati: 0,
-  altBayiFiyati: 0,
-  unitPrice: 0,
-  garantiSuresi: "24 Ay",
-  ranza: "",
-  raf: "",
+  unit: "ADET",
   quantity: 0,
   criticalQty: 5,
-  currency: "TRY",
-  aciklama: "",
+  sonAlisFiyati: 0,
+  unitPrice: 0,
 };
 
-const EMPTY_VOUCHER = {
-  fisTipi: "Stok GİRİŞ Fişi" as
-    | "Stok GİRİŞ Fişi"
-    | "Stok ÇIKIŞ Fişi"
-    | "Karşı Depoya TRANSFER Fişi"
-    | "Karşı Depodan TRANSFER Fişi"
-    | "İade Giriş Fişi",
-  depo: "Merkez Depo",
-  karsiDepo: "",
-  tarih: new Date().toISOString().slice(0, 10),
-  siparisNo: "",
-  firmaAdi: "",
-  musteriAdi: "",
-  projeNo: "",
-  irsaliyeNo: "",
-  irsaliyeTarihi: "",
-  faturaNo: "",
-  faturaTarihi: "",
-  vadeGun: 30,
-  kdvHesapla: true,
-  cariIsle: true,
-  ustasi: "",
-  sevkAdresi: "",
-  aciklama: "",
-  tutar: 0,
-  iskonto: 0,
-};
+const UNIT_OPTIONS = ["ADET", "METRE", "TAKIM", "KUTU", "KG", "PAKET"];
 
 function formatDateTR(val?: string): string {
   if (!val) return "-";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
   if (m) return `${m[3]}.${m[2]}.${m[1]}`;
   return val;
+}
+
+function formatMoney(val: number): string {
+  return `${Math.round(val).toLocaleString("tr-TR")} ₺`;
 }
 
 function nextStockCode(codes: string[]): string {
@@ -94,516 +88,676 @@ function nextStockCode(codes: string[]): string {
 function StoklarContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const fisParam = searchParams.get("fis");
 
-  const { data, refresh, showToast, confirmDelete } = useGasPro();
-  const [activeTab, setActiveTab] = useState<"kartlar" | "fisler">(
+  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
+  const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
+  const allVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
+
+  const [activeTab, setActiveTab] = useState<MainTab>(
     tabParam === "fisler" ? "fisler" : "kartlar"
   );
-  const [showStockForm, setShowStockForm] = useState(false);
-  const [stockForm, setStockForm] = useState(EMPTY_STOCK);
-  const [voucherForm, setVoucherForm] = useState(EMPTY_VOUCHER);
-  const [voucherLines, setVoucherLines] = useState<StockVoucherLine[]>([]);
+  const [search, setSearch] = useState("");
+  const [onlyCritical, setOnlyCritical] = useState(false);
   const [stockPage, setStockPage] = useState(1);
   const [voucherPage, setVoucherPage] = useState(1);
-  const [newLine, setNewLine] = useState({
-    stokKodu: "",
-    stokAdi: "",
-    seriNo: "",
+
+  // Unified Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<ModalMode>("product");
+  const [saving, setSaving] = useState(false);
+  const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT);
+  const [movementForm, setMovementForm] = useState<MovementFormState>({
+    fisTipi: "Stok GİRİŞ Fişi",
+    stockId: "",
     miktar: 1,
     birimFiyat: 0,
-    iskontoOrani: 0,
-    kdvOrani: 20,
+    tarih: new Date().toISOString().slice(0, 10),
+    aciklama: "",
   });
 
-  // Sync URL query params cleanly during render without setState-in-effect
-  const urlKey = `${tabParam ?? ""}|${fisParam ?? ""}`;
-  const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
-  if (prevUrlKey !== urlKey) {
-    setPrevUrlKey(urlKey);
+  // Sync URL ?tab=fisler cleanly without setState-in-effect
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
+  if (prevTabParam !== tabParam) {
+    setPrevTabParam(tabParam);
     setActiveTab(tabParam === "fisler" ? "fisler" : "kartlar");
-    if (fisParam) {
-      setVoucherForm((prev) => ({
-        ...prev,
-        fisTipi: fisParam as typeof EMPTY_VOUCHER.fisTipi,
-      }));
-    }
   }
 
-  const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
-  const vouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
+  // Summary metrics
+  const summary = useMemo(() => {
+    let criticalCount = 0;
+    let totalValue = 0;
+    for (const s of stocks) {
+      if ((s.quantity || 0) <= (s.criticalQty || 0)) {
+        criticalCount += 1;
+      }
+      const qty = Math.max(0, s.quantity || 0);
+      const price = s.unitPrice || s.sonAlisFiyati || 0;
+      totalValue += qty * price;
+    }
+    return {
+      totalProducts: stocks.length,
+      criticalCount,
+      totalValue,
+    };
+  }, [stocks]);
 
-  const stockTotalPages = Math.max(1, Math.ceil(stocks.length / PAGE_SIZE));
+  const groupSuggestions = useMemo(() => {
+    const set = new Set<string>(["Kombiler", "Radyatörler", "Borular & Ek Parçalar", "Sayaç & Vana", "Diğer"]);
+    for (const s of stocks) {
+      if (s.group1 && s.group1.trim()) set.add(s.group1.trim());
+    }
+    return Array.from(set);
+  }, [stocks]);
+
+  const filteredStocks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return stocks.filter((s) => {
+      if (onlyCritical && (s.quantity || 0) > (s.criticalQty || 0)) return false;
+      if (!q) return true;
+      return (
+        (s.code || "").toLowerCase().includes(q) ||
+        (s.name || "").toLowerCase().includes(q) ||
+        (s.group1 || "").toLowerCase().includes(q) ||
+        (s.unit || "").toLowerCase().includes(q)
+      );
+    });
+  }, [stocks, search, onlyCritical]);
+
+  const stockTotalPages = Math.max(1, Math.ceil(filteredStocks.length / PAGE_SIZE));
   const currentStockPage = Math.min(stockPage, stockTotalPages);
   const paginatedStocks = useMemo(
-    () => stocks.slice((currentStockPage - 1) * PAGE_SIZE, currentStockPage * PAGE_SIZE),
-    [stocks, currentStockPage]
+    () =>
+      filteredStocks.slice(
+        (currentStockPage - 1) * PAGE_SIZE,
+        currentStockPage * PAGE_SIZE
+      ),
+    [filteredStocks, currentStockPage]
   );
 
-  const voucherTotalPages = Math.max(1, Math.ceil(vouchers.length / PAGE_SIZE));
+  // Only Giriş and Çıkış movements, newest first
+  const movements = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allVouchers
+      .filter((v) => {
+        const isInOrOut =
+          v.fisTipi === "Stok GİRİŞ Fişi" || v.fisTipi === "Stok ÇIKIŞ Fişi";
+        if (!isInOrOut) return false;
+        if (!q) return true;
+        const lineText = (v.lines || [])
+          .map((l) => `${l.stokKodu} ${l.stokAdi}`)
+          .join(" ")
+          .toLowerCase();
+        return (
+          lineText.includes(q) ||
+          (v.aciklama || "").toLowerCase().includes(q) ||
+          (v.fisTipi || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => (b.tarih || "").localeCompare(a.tarih || "") || b.id - a.id);
+  }, [allVouchers, search]);
+
+  const voucherTotalPages = Math.max(1, Math.ceil(movements.length / PAGE_SIZE));
   const currentVoucherPage = Math.min(voucherPage, voucherTotalPages);
-  const paginatedVouchers = useMemo(
-    () => vouchers.slice((currentVoucherPage - 1) * PAGE_SIZE, currentVoucherPage * PAGE_SIZE),
-    [vouchers, currentVoucherPage]
+  const paginatedMovements = useMemo(
+    () =>
+      movements.slice(
+        (currentVoucherPage - 1) * PAGE_SIZE,
+        currentVoucherPage * PAGE_SIZE
+      ),
+    [movements, currentVoucherPage]
   );
 
-  const linesSubtotal = voucherLines.reduce((s, l) => s + l.tutar, 0);
-  const linesKdv = voucherLines.reduce((s, l) => s + l.kdvTutari, 0);
-  const effectiveTutar = voucherLines.length > 0 ? linesSubtotal : voucherForm.tutar;
-  const kdvCalc =
-    voucherLines.length > 0
-      ? voucherForm.kdvHesapla
-        ? linesKdv
-        : 0
-      : voucherForm.kdvHesapla
-      ? Math.max(0, voucherForm.tutar - voucherForm.iskonto) * 0.2
-      : 0;
-  const grandTotal = Math.max(0, effectiveTutar - voucherForm.iskonto) + kdvCalc;
+  const selectedMovementStock = useMemo(
+    () => stocks.find((s) => String(s.id) === movementForm.stockId) || null,
+    [stocks, movementForm.stockId]
+  );
 
-  const pickStockLine = (code: string) => {
-    const st = stocks.find((s) => s.code === code);
-    if (!st) {
-      setNewLine((p) => ({ ...p, stokKodu: code }));
-      return;
-    }
-    setNewLine((p) => ({
-      ...p,
-      stokKodu: st.code,
-      stokAdi: st.name,
-      birimFiyat: st.unitPrice,
-      kdvOrani: st.kdvOrani || 20,
+  const openNewProductModal = () => {
+    setProductForm({
+      ...EMPTY_PRODUCT,
+      code: nextStockCode(stocks.map((s) => s.code)),
+    });
+    setModalMode("product");
+    setModalOpen(true);
+  };
+
+  const openEditProductModal = (s: StockItem) => {
+    setProductForm({
+      id: s.id,
+      code: s.code || "",
+      name: s.name || "",
+      group1: s.group1 || "",
+      unit: s.unit || "ADET",
+      quantity: s.quantity || 0,
+      criticalQty: s.criticalQty ?? 5,
+      sonAlisFiyati: s.sonAlisFiyati ?? s.ortalamaAlisFiyati ?? 0,
+      unitPrice: s.unitPrice || 0,
+    });
+    setModalMode("product");
+    setModalOpen(true);
+  };
+
+  const openMovementModal = (type: MovementType = "Stok GİRİŞ Fişi", stock?: StockItem) => {
+    const target = stock || stocks[0];
+    const defaultPrice = target
+      ? type === "Stok GİRİŞ Fişi"
+        ? target.sonAlisFiyati || target.unitPrice || 0
+        : target.unitPrice || 0
+      : 0;
+
+    setMovementForm({
+      fisTipi: type,
+      stockId: target ? String(target.id) : "",
+      miktar: 1,
+      birimFiyat: defaultPrice,
+      tarih: new Date().toISOString().slice(0, 10),
+      aciklama: "",
+    });
+    setModalMode("movement");
+    setModalOpen(true);
+  };
+
+  const handleMovementStockChange = (nextStockId: string, nextType?: MovementType) => {
+    const type = nextType || movementForm.fisTipi;
+    const target = stocks.find((s) => String(s.id) === nextStockId);
+    const nextPrice = target
+      ? type === "Stok GİRİŞ Fişi"
+        ? target.sonAlisFiyati || target.unitPrice || 0
+        : target.unitPrice || 0
+      : 0;
+    setMovementForm((prev) => ({
+      ...prev,
+      fisTipi: type,
+      stockId: nextStockId,
+      birimFiyat: nextPrice,
     }));
   };
 
-  const addVoucherLine = () => {
-    if (!newLine.stokAdi.trim()) {
-      showToast("Stok seçin veya adını girin.");
+  const saveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!productForm.name.trim()) {
+      showToast("Ürün adı zorunludur.");
       return;
     }
-    const raw = newLine.miktar * newLine.birimFiyat;
-    const tutar = raw * (1 - newLine.iskontoOrani / 100);
-    const kdvTutari = tutar * (newLine.kdvOrani / 100);
-    setVoucherLines((prev) => [
-      ...prev,
-      {
-        ...newLine,
-        id: Date.now(),
-        tutar: Math.round(tutar),
-        kdvTutari: Math.round(kdvTutari),
-        toplamTutar: Math.round(tutar + kdvTutari),
-      },
-    ]);
-    setNewLine({
-      stokKodu: "",
-      stokAdi: "",
-      seriNo: "",
-      miktar: 1,
-      birimFiyat: 0,
-      iskontoOrani: 0,
-      kdvOrani: 20,
-    });
-  };
-
-  const saveStock = async (e: React.FormEvent) => {
-    e.preventDefault();
+    setSaving(true);
     try {
+      const code = productForm.code.trim() || nextStockCode(stocks.map((s) => s.code));
+      const isEdit = productForm.id !== null;
+      const payload = isEdit
+        ? {
+            id: productForm.id,
+            code,
+            name: productForm.name.trim(),
+            group1: productForm.group1.trim() || "Genel",
+            unit: productForm.unit.trim() || "ADET",
+            quantity: Number(productForm.quantity) || 0,
+            criticalQty: Number(productForm.criticalQty) || 0,
+            sonAlisFiyati: Number(productForm.sonAlisFiyati) || 0,
+            unitPrice: Number(productForm.unitPrice) || 0,
+          }
+        : {
+            aktif: true,
+            code,
+            name: productForm.name.trim(),
+            group1: productForm.group1.trim() || "Genel",
+            unit: productForm.unit.trim() || "ADET",
+            manufacturer: "",
+            serialTracked: false,
+            quantity: Number(productForm.quantity) || 0,
+            criticalQty: Number(productForm.criticalQty) || 0,
+            sonAlisFiyati: Number(productForm.sonAlisFiyati) || 0,
+            unitPrice: Number(productForm.unitPrice) || 0,
+            currency: "TRY",
+          };
+
       const res = await fetch("/api/gaspro/stocks", {
-        method: "POST",
+        method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...stockForm,
-          code: stockForm.code.trim() || nextStockCode(stocks.map((s) => s.code)),
-        }),
+        body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("Stok kaydedilemedi");
-      setStockForm(EMPTY_STOCK);
-      setShowStockForm(false);
+      if (!res.ok) throw new Error("Ürün kaydedilemedi");
+
       await refresh();
-      showToast("Stok kartı kaydedildi.");
+      setModalOpen(false);
+      showToast(isEdit ? "Ürün bilgileri güncellendi." : "Yeni ürün eklendi.");
     } catch {
-      showToast("Stok kartı kaydedilirken bir hata oluştu.");
+      showToast("Ürün kaydedilirken bir hata oluştu.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const saveVoucher = async (e: React.FormEvent) => {
+  const saveMovement = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedMovementStock) {
+      showToast("Lütfen bir ürün seçin.");
+      return;
+    }
+    const qty = Number(movementForm.miktar);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showToast("Miktar 0'dan büyük olmalıdır.");
+      return;
+    }
+
+    const isEntry = movementForm.fisTipi === "Stok GİRİŞ Fişi";
+    const unitPrice = Math.max(0, Number(movementForm.birimFiyat) || 0);
+    const total = Math.round(qty * unitPrice);
+    const nextQty = isEntry
+      ? (selectedMovementStock.quantity || 0) + qty
+      : Math.max(0, (selectedMovementStock.quantity || 0) - qty);
+
+    setSaving(true);
     try {
-      const res = await fetch("/api/gaspro/stockVouchers", {
+      const voucherRes = await fetch("/api/gaspro/stockVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...voucherForm,
-          tutar: Math.round(effectiveTutar),
-          kdv: Math.round(kdvCalc),
-          genelToplam: Math.round(grandTotal),
-          lines: voucherLines,
+          fisTipi: movementForm.fisTipi,
+          depo: "Merkez Depo",
+          tarih: movementForm.tarih,
+          aciklama:
+            movementForm.aciklama.trim() ||
+            `${selectedMovementStock.name} (${qty} ${selectedMovementStock.unit})`,
+          tutar: total,
+          iskonto: 0,
+          kdv: 0,
+          genelToplam: total,
+          lines: [
+            {
+              id: Date.now(),
+              stokKodu: selectedMovementStock.code,
+              stokAdi: selectedMovementStock.name,
+              seriNo: "",
+              miktar: qty,
+              birimFiyat: unitPrice,
+              iskontoOrani: 0,
+              kdvOrani: 0,
+              tutar: total,
+              kdvTutari: 0,
+              toplamTutar: total,
+            },
+          ],
         }),
       });
-      if (!res.ok) throw new Error("Stok fişi kaydedilemedi");
-      setVoucherForm(EMPTY_VOUCHER);
-      setVoucherLines([]);
+      if (!voucherRes.ok) throw new Error("Stok hareketi kaydedilemedi");
+
+      const patchPayload: Record<string, unknown> = {
+        id: selectedMovementStock.id,
+        quantity: nextQty,
+      };
+      if (isEntry && unitPrice > 0) {
+        patchPayload.sonAlisFiyati = unitPrice;
+      }
+
+      const stockRes = await fetch("/api/gaspro/stocks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patchPayload),
+      });
+      if (!stockRes.ok) throw new Error("Stok miktarı güncellenemedi");
+
       await refresh();
-      showToast("Stok fişi kaydedildi.");
+      setModalOpen(false);
+      showToast(
+        `${selectedMovementStock.name}: ${isEntry ? "+" : "-"}${qty} ${selectedMovementStock.unit} işlendi (Yeni stok: ${nextQty}).`
+      );
     } catch {
-      showToast("Stok fişi kaydedilirken bir hata oluştu.");
+      showToast("Stok hareketi kaydedilirken bir hata oluştu.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const deleteStock = (id: number) => {
-    confirmDelete("Bu stok kartını silmek istediğinize emin misiniz?", async () => {
+  const deleteStock = (s: StockItem) => {
+    confirmDelete(`"${s.name}" ürününü silmek istediğinize emin misiniz?`, async () => {
       try {
-        const res = await fetch(`/api/gaspro/stocks?id=${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Stok silinemedi");
+        const res = await fetch(`/api/gaspro/stocks?id=${s.id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Ürün silinemedi");
         await refresh();
-        showToast("Stok kartı silindi.");
+        showToast("Ürün silindi.");
       } catch {
-        showToast("Stok kartı silinirken bir hata oluştu.");
+        showToast("Ürün silinirken bir hata oluştu.");
       }
     });
   };
 
   const deleteVoucher = (id: number) => {
-    confirmDelete("Bu stok fişini silmek istediğinize emin misiniz?", async () => {
+    confirmDelete("Bu stok hareketini silmek istediğinize emin misiniz?", async () => {
       try {
         const res = await fetch(`/api/gaspro/stockVouchers?id=${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Stok fişi silinemedi");
+        if (!res.ok) throw new Error("Hareket silinemedi");
         await refresh();
-        showToast("Stok fişi silindi.");
+        showToast("Stok hareketi silindi.");
       } catch {
-        showToast("Stok fişi silinirken bir hata oluştu.");
+        showToast("Stok hareketi silinirken bir hata oluştu.");
       }
     });
   };
 
-  return (
-    <div className="space-y-3">
-      <div className="rounded border border-slate-300 bg-white px-3 py-2">
-        <h1 className="text-sm font-bold text-[#1b3a5c]">Stok Kartları &amp; Fiş Yönetimi</h1>
-        <p className="text-[11px] text-slate-500">
-          {stocks.length} stok kartı • {vouchers.length} stok fişi
-        </p>
-      </div>
+  useEffect(() => {
+    registerHandlers({
+      onNew: () => openNewProductModal(),
+      onExportCsv: () => {
+        exportRowsToCsv(
+          "bogazici-dogalgaz-stoklar",
+          ["Kod", "Ürün Adı", "Grup", "Birim", "Mevcut Stok", "Kritik Stok", "Alış Fiyatı", "Satış Fiyatı"],
+          filteredStocks.map((s) => [
+            s.code,
+            s.name,
+            s.group1 || "",
+            s.unit || "ADET",
+            String(s.quantity || 0),
+            String(s.criticalQty || 0),
+            String(s.sonAlisFiyati || s.ortalamaAlisFiyati || 0),
+            String(s.unitPrice || 0),
+          ])
+        );
+        showToast("Stok listesi Excel (CSV) olarak indirildi.");
+      },
+    });
+    return () => registerHandlers({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredStocks.length, stocks.length]);
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2">
-        <div className="flex items-center gap-2">
+  const inputCls =
+    "h-10 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-colors";
+
+  const previewNewQty = selectedMovementStock
+    ? movementForm.fisTipi === "Stok GİRİŞ Fişi"
+      ? (selectedMovementStock.quantity || 0) + (Number(movementForm.miktar) || 0)
+      : Math.max(0, (selectedMovementStock.quantity || 0) - (Number(movementForm.miktar) || 0))
+    : 0;
+
+  return (
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-amber-100 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
+            <Boxes className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">Stok &amp; Depo</h1>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Ürün takibi, kritik stok uyarıları ve hızlı depo giriş/çıkış hareketleri
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setActiveTab("kartlar")}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === "kartlar" ? "bg-sky-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
+            onClick={() => openMovementModal("Stok GİRİŞ Fişi")}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-amber-200 bg-white px-4 text-sm font-semibold text-amber-800 shadow-xs hover:bg-amber-50 transition-colors"
           >
-            Stok Kartları ({stocks.length})
+            <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+            Stok Giriş / Çıkış
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("fisler")}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === "fisler" ? "bg-sky-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
+            onClick={openNewProductModal}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-amber-700 transition-colors"
           >
-            Stok Fişleri ({vouchers.length})
+            <Plus className="h-4 w-4" /> Yeni Ürün
           </button>
         </div>
-        {activeTab === "kartlar" && (
-          <button
-            type="button"
-            onClick={() => setShowStockForm((v) => !v)}
-            className="flex h-9 items-center gap-1 rounded bg-sky-600 px-3 text-xs font-medium text-white hover:bg-sky-700"
-          >
-            <Plus className="h-3.5 w-3.5" /> {showStockForm ? "Formu Gizle" : "Yeni Stok Kartı"}
-          </button>
-        )}
       </div>
 
-      {activeTab === "kartlar" && (
-        <>
-          {showStockForm && (
-            <form onSubmit={saveStock} className="rounded border border-sky-300 bg-white p-3 space-y-2.5 text-xs">
-              <div className="font-bold text-[#1b3a5c]">Yeni Stok Kartı</div>
-              <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
-                <SR label="Stok Kodu / Adı *">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      value={stockForm.code}
-                      onChange={(e) => setStockForm({ ...stockForm, code: e.target.value })}
-                      placeholder="Kod"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      required
-                      value={stockForm.name}
-                      onChange={(e) => setStockForm({ ...stockForm, name: e.target.value })}
-                      placeholder="Stok Adı"
-                      className="col-span-2 h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Birimi / Özellikler">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      value={stockForm.unit}
-                      onChange={(e) => setStockForm({ ...stockForm, unit: e.target.value })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.ozellik}
-                      onChange={(e) => setStockForm({ ...stockForm, ozellik: e.target.value })}
-                      placeholder="Özellikler"
-                      className="col-span-2 h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Stok Tipi / Üretici">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      value={stockForm.stokTipi}
-                      onChange={(e) => setStockForm({ ...stockForm, stokTipi: e.target.value })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.manufacturer}
-                      onChange={(e) => setStockForm({ ...stockForm, manufacturer: e.target.value })}
-                      placeholder="Üretici"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Gruplandırma (1 / 2 / 3)">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      value={stockForm.group1}
-                      onChange={(e) => setStockForm({ ...stockForm, group1: e.target.value })}
-                      placeholder="Grup 1"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.group2}
-                      onChange={(e) => setStockForm({ ...stockForm, group2: e.target.value })}
-                      placeholder="Grup 2"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.group3}
-                      onChange={(e) => setStockForm({ ...stockForm, group3: e.target.value })}
-                      placeholder="Grup 3"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Barkod / Orijinal Barkod">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      value={stockForm.barkod}
-                      onChange={(e) => setStockForm({ ...stockForm, barkod: e.target.value })}
-                      placeholder="Barkod"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.orjinalBarkod}
-                      onChange={(e) => setStockForm({ ...stockForm, orjinalBarkod: e.target.value })}
-                      placeholder="Orijinal Barkod"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="KDV % / Maks. İnd. % / Bayi %">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      type="number"
-                      value={stockForm.kdvOrani}
-                      onChange={(e) => setStockForm({ ...stockForm, kdvOrani: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.maxIndirimOrani}
-                      onChange={(e) => setStockForm({ ...stockForm, maxIndirimOrani: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.bayiIndirimOrani}
-                      onChange={(e) => setStockForm({ ...stockForm, bayiIndirimOrani: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Son Alış / Ortalama Alış (₺)">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      type="number"
-                      value={stockForm.sonAlisFiyati}
-                      onChange={(e) => setStockForm({ ...stockForm, sonAlisFiyati: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.ortalamaAlisFiyati}
-                      onChange={(e) => setStockForm({ ...stockForm, ortalamaAlisFiyati: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Liste / Depo / Alt Bayi Fiyatı">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      type="number"
-                      value={stockForm.unitPrice}
-                      onChange={(e) => setStockForm({ ...stockForm, unitPrice: Number(e.target.value) })}
-                      placeholder="Liste"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.depoFiyati}
-                      onChange={(e) => setStockForm({ ...stockForm, depoFiyati: Number(e.target.value) })}
-                      placeholder="Depo"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.altBayiFiyati}
-                      onChange={(e) => setStockForm({ ...stockForm, altBayiFiyati: Number(e.target.value) })}
-                      placeholder="Alt Bayi"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Mevcut Miktar / Kritik / Garanti">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <input
-                      type="number"
-                      value={stockForm.quantity}
-                      onChange={(e) => setStockForm({ ...stockForm, quantity: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      type="number"
-                      value={stockForm.criticalQty}
-                      onChange={(e) => setStockForm({ ...stockForm, criticalQty: Number(e.target.value) })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.garantiSuresi}
-                      onChange={(e) => setStockForm({ ...stockForm, garantiSuresi: e.target.value })}
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-                <SR label="Ranza / Raf">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                      value={stockForm.ranza}
-                      onChange={(e) => setStockForm({ ...stockForm, ranza: e.target.value })}
-                      placeholder="Ranza"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                    <input
-                      value={stockForm.raf}
-                      onChange={(e) => setStockForm({ ...stockForm, raf: e.target.value })}
-                      placeholder="Raf"
-                      className="h-9 w-full rounded border border-slate-300 px-2.5"
-                    />
-                  </div>
-                </SR>
-              </div>
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                <label className="flex items-center gap-1.5 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={stockForm.serialTracked}
-                    onChange={(e) => setStockForm({ ...stockForm, serialTracked: e.target.checked })}
-                  />{" "}
-                  Seri No Zorunlu
-                </label>
-                <label className="flex items-center gap-1.5 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={stockForm.altSatisAc}
-                    onChange={(e) => setStockForm({ ...stockForm, altSatisAc: e.target.checked })}
-                  />{" "}
-                  Alt Bayide Müşteri Açılacak
-                </label>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowStockForm(false)}
-                  className="h-9 rounded border border-slate-300 px-3.5 hover:bg-slate-50"
-                >
-                  Vazgeç
-                </button>
-                <button
-                  type="submit"
-                  className="flex h-9 items-center gap-1 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
-                >
-                  <Save className="h-3.5 w-3.5" /> Kaydet
-                </button>
-              </div>
-            </form>
-          )}
+      {/* 3 Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white p-5 shadow-xs flex items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
+            <Boxes className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-amber-800/80">Toplam Ürün</div>
+            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
+              {summary.totalProducts.toLocaleString("tr-TR")}
+            </div>
+          </div>
+        </div>
 
-          <div className="rounded border border-slate-300 bg-white overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead className="bg-slate-100 text-slate-700">
-                <tr>
-                  {["Kod", "Stok Adı", "Grup", "Üretici", "Birim", "Seri No", "Miktar", "Liste Fiyatı", "İşlemler"].map((h) => (
-                    <th key={h} className="border-b border-slate-200 px-2.5 py-2 text-left font-semibold whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedStocks.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="px-3 py-6 text-center text-slate-400">
-                      Henüz stok kartı bulunmamaktadır.
-                    </td>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab("kartlar");
+            setOnlyCritical((v) => !v);
+            setStockPage(1);
+          }}
+          className={`rounded-2xl border border-t-4 border-t-rose-500 p-5 shadow-xs flex items-center gap-4 text-left transition-colors ${
+            onlyCritical
+              ? "border-rose-300 bg-rose-50/90"
+              : "border-rose-200/70 bg-gradient-to-b from-rose-50/40 to-white hover:border-rose-300"
+          }`}
+        >
+          <div
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+              summary.criticalCount > 0
+                ? "bg-rose-100/80 text-rose-600"
+                : "bg-emerald-100/80 text-emerald-600"
+            }`}
+          >
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-rose-800/80">Kritik Stok</div>
+            <div
+              className={`mt-0.5 text-2xl font-bold ${
+                summary.criticalCount > 0 ? "text-rose-600" : "text-emerald-600"
+              }`}
+            >
+              {summary.criticalCount.toLocaleString("tr-TR")}
+            </div>
+          </div>
+        </button>
+
+        <div className="rounded-2xl border border-emerald-200/70 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/45 to-white p-5 shadow-xs flex items-center gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
+            <TrendingUp className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-emerald-800/80">Toplam Stok Değeri</div>
+            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
+              {formatMoney(summary.totalValue)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Card with 2 Tabs + Search/Filter */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+        {/* Tabs & Filter Bar */}
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("kartlar")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+                activeTab === "kartlar"
+                  ? "bg-[#0f294a] text-white shadow-xs"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+              }`}
+            >
+              <Package className="h-4 w-4" />
+              Ürünler ({filteredStocks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("fisler")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+                activeTab === "fisler"
+                  ? "bg-[#0f294a] text-white shadow-xs"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+              }`}
+            >
+              <History className="h-4 w-4" />
+              Son Hareketler ({movements.length})
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 sm:w-64 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setStockPage(1);
+                  setVoucherPage(1);
+                }}
+                placeholder={
+                  activeTab === "kartlar"
+                    ? "Ürün adı, kod veya grup ara..."
+                    : "Hareket veya ürün ara..."
+                }
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+              />
+            </div>
+
+            {activeTab === "kartlar" && (
+              <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50 select-none">
+                <input
+                  type="checkbox"
+                  checked={onlyCritical}
+                  onChange={(e) => {
+                    setOnlyCritical(e.target.checked);
+                    setStockPage(1);
+                  }}
+                  className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                />
+                <span>Sadece Kritik Stoklar</span>
+              </label>
+            )}
+          </div>
+        </div>
+
+        {/* TAB 1: ÜRÜNLER */}
+        {activeTab === "kartlar" && (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-100/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <th className="px-5 py-3.5">Kod</th>
+                    <th className="px-4 py-3.5">Ürün Adı</th>
+                    <th className="px-4 py-3.5">Grup</th>
+                    <th className="px-4 py-3.5">Birim</th>
+                    <th className="px-4 py-3.5 text-center">Mevcut Stok</th>
+                    <th className="px-4 py-3.5 text-right">Alış Fiyatı</th>
+                    <th className="px-4 py-3.5 text-right">Satış Fiyatı</th>
+                    <th className="px-5 py-3.5 text-right">İşlemler</th>
                   </tr>
-                ) : (
-                  paginatedStocks.map((s) => (
-                    <tr key={s.id} className="hover:bg-sky-50/70">
-                      <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">{s.code}</td>
-                      <td className="px-2.5 py-1.5 font-semibold text-slate-800">{s.name}</td>
-                      <td className="px-2.5 py-1.5">{s.group1}</td>
-                      <td className="px-2.5 py-1.5">{s.manufacturer || "-"}</td>
-                      <td className="px-2.5 py-1.5">{s.unit}</td>
-                      <td className="px-2.5 py-1.5">{s.serialTracked ? "Zorunlu" : "Hayır"}</td>
-                      <td className={`px-2.5 py-1.5 font-bold ${s.quantity <= s.criticalQty ? "text-rose-600" : "text-emerald-700"}`}>
-                        {s.quantity}
-                      </td>
-                      <td className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
-                        {s.unitPrice.toLocaleString("tr-TR")} ₺
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <button
-                          type="button"
-                          onClick={() => deleteStock(s.id)}
-                          aria-label={`${s.name} stok kartını sil`}
-                          title="Sil"
-                          className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedStocks.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">
+                        {onlyCritical
+                          ? "Kritik seviyede ürün bulunmuyor."
+                          : "Kriterlere uygun ürün bulunamadı."}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-            {stocks.length > PAGE_SIZE && (
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  ) : (
+                    paginatedStocks.map((s) => {
+                      const isCritical = (s.quantity || 0) <= (s.criticalQty || 0);
+                      const purchasePrice = s.sonAlisFiyati ?? s.ortalamaAlisFiyati ?? 0;
+                      return (
+                        <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-5 py-3.5 font-mono text-xs font-semibold text-slate-500 whitespace-nowrap">
+                            {s.code}
+                          </td>
+                          <td className="px-4 py-3.5 font-semibold text-slate-900">
+                            {s.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
+                            <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                              {s.group1 || "Genel"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
+                            {s.unit || "ADET"}
+                          </td>
+                          <td className="px-4 py-3.5 text-center whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                                isCritical
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200/80"
+                                  : "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
+                              }`}
+                            >
+                              {s.quantity}
+                              {isCritical && (
+                                <span className="font-normal text-rose-500">
+                                  / min {s.criticalQty}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right text-slate-600 whitespace-nowrap">
+                            {formatMoney(purchasePrice)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                            {formatMoney(s.unitPrice || 0)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openMovementModal("Stok GİRİŞ Fişi", s)}
+                                title="Stok Giriş (+)"
+                                aria-label={`${s.name} stok girişi`}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openMovementModal("Stok ÇIKIŞ Fişi", s)}
+                                title="Stok Çıkış (-)"
+                                aria-label={`${s.name} stok çıkışı`}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-50 px-2 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition-colors"
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openEditProductModal(s)}
+                                title="Düzenle"
+                                aria-label={`${s.name} düzenle`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                              >
+                                <Edit3 className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteStock(s)}
+                                title="Sil"
+                                aria-label={`${s.name} sil`}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredStocks.length > PAGE_SIZE && (
+              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-xs text-slate-600">
                 <span>
-                  Toplam {stocks.length} kayıt • Sayfa {currentStockPage} / {stockTotalPages}
+                  Toplam {filteredStocks.length} ürün • Sayfa {currentStockPage} / {stockTotalPages}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={currentStockPage <= 1}
                     onClick={() => setStockPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                   >
                     Önceki
                   </button>
@@ -611,373 +765,108 @@ function StoklarContent() {
                     type="button"
                     disabled={currentStockPage >= stockTotalPages}
                     onClick={() => setStockPage((p) => Math.min(stockTotalPages, p + 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                   >
                     Sonraki
                   </button>
                 </div>
               </div>
             )}
-          </div>
-        </>
-      )}
+          </>
+        )}
 
-      {activeTab === "fisler" && (
-        <>
-          <form onSubmit={saveVoucher} className="rounded border border-sky-300 bg-white p-3 space-y-2.5 text-xs">
-            <div className="font-bold text-[#1b3a5c]">Stok Fişi</div>
-            <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
-              <SR label="Fiş Tipi">
-                <select
-                  value={voucherForm.fisTipi}
-                  onChange={(e) => setVoucherForm({ ...voucherForm, fisTipi: e.target.value as typeof EMPTY_VOUCHER.fisTipi })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-                >
-                  <option>Stok GİRİŞ Fişi</option>
-                  <option>Stok ÇIKIŞ Fişi</option>
-                  <option>Karşı Depoya TRANSFER Fişi</option>
-                  <option>Karşı Depodan TRANSFER Fişi</option>
-                  <option>İade Giriş Fişi</option>
-                </select>
-              </SR>
-              <SR label="Depo / Karşı Depo">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={voucherForm.depo}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, depo: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={voucherForm.karsiDepo}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, karsiDepo: e.target.value })}
-                    placeholder="Karşı Depo"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Tarih / Vade (Gün)">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="date"
-                    value={voucherForm.tarih}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, tarih: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    type="number"
-                    value={voucherForm.vadeGun}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, vadeGun: Number(e.target.value) })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Firma / Müşteri">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={voucherForm.firmaAdi}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, firmaAdi: e.target.value })}
-                    placeholder="Firma"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={voucherForm.musteriAdi}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, musteriAdi: e.target.value })}
-                    placeholder="Müşteri"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="İrsaliye No / Tarihi">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={voucherForm.irsaliyeNo}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, irsaliyeNo: e.target.value })}
-                    placeholder="İrsaliye No"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    type="date"
-                    value={voucherForm.irsaliyeTarihi}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, irsaliyeTarihi: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Fatura No / Tarihi">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={voucherForm.faturaNo}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, faturaNo: e.target.value })}
-                    placeholder="Fatura No"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    type="date"
-                    value={voucherForm.faturaTarihi}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, faturaTarihi: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Satış No / Ustası">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={voucherForm.projeNo}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, projeNo: e.target.value })}
-                    placeholder="Satış No"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={voucherForm.ustasi}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, ustasi: e.target.value })}
-                    placeholder="Ustası"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Tutar / İskonto (₺)">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="number"
-                    value={voucherForm.tutar}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, tutar: Number(e.target.value) })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    type="number"
-                    value={voucherForm.iskonto}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, iskonto: Number(e.target.value) })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SR>
-              <SR label="Sevk Adresi">
-                <input
-                  value={voucherForm.sevkAdresi}
-                  onChange={(e) => setVoucherForm({ ...voucherForm, sevkAdresi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </SR>
-              <SR label="Açıklama">
-                <input
-                  value={voucherForm.aciklama}
-                  onChange={(e) => setVoucherForm({ ...voucherForm, aciklama: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </SR>
-            </div>
-
-            {/* Stok Fişi Detay Kalem Satırları */}
-            <div className="rounded-xl border border-slate-200 overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    <th className="px-2 py-1.5 text-left">Stok Kodu</th>
-                    <th className="px-2 py-1.5 text-left">Stok Adı</th>
-                    <th className="px-2 py-1.5 text-left">Seri No</th>
-                    <th className="px-2 py-1.5 text-left">Miktar</th>
-                    <th className="px-2 py-1.5 text-left">Birim Fiyat</th>
-                    <th className="px-2 py-1.5 text-left">İsk. %</th>
-                    <th className="px-2 py-1.5 text-left">KDV %</th>
-                    <th className="px-2 py-1.5 text-right">Toplam (₺)</th>
-                    <th className="px-2 py-1.5">İşlem</th>
+        {/* TAB 2: SON HAREKETLER */}
+        {activeTab === "fisler" && (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-100/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <th className="px-5 py-3.5">Tarih</th>
+                    <th className="px-4 py-3.5">Tip</th>
+                    <th className="px-4 py-3.5">Ürün / Açıklama</th>
+                    <th className="px-4 py-3.5 text-right">Tutar</th>
+                    <th className="px-5 py-3.5 text-right">İşlem</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {voucherLines.map((l) => (
-                    <tr key={l.id}>
-                      <td className="px-2 py-1 font-mono">{l.stokKodu}</td>
-                      <td className="px-2 py-1 font-semibold">{l.stokAdi}</td>
-                      <td className="px-2 py-1 font-mono">{l.seriNo || "-"}</td>
-                      <td className="px-2 py-1">{l.miktar}</td>
-                      <td className="px-2 py-1">{l.birimFiyat.toLocaleString("tr-TR")} ₺</td>
-                      <td className="px-2 py-1">%{l.iskontoOrani}</td>
-                      <td className="px-2 py-1">%{l.kdvOrani}</td>
-                      <td className="px-2 py-1 text-right font-bold">{l.toplamTutar.toLocaleString("tr-TR")}</td>
-                      <td className="px-2 py-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            confirmDelete("Bu fiş satırını silmek istiyor musunuz?", () =>
-                              setVoucherLines((prev) => prev.filter((x) => x.id !== l.id))
-                            )
-                          }
-                          aria-label={`${l.stokAdi} satırını sil`}
-                          title="Satırı sil"
-                          className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                  {paginatedMovements.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-5 py-12 text-center text-sm text-slate-400">
+                        Henüz stok giriş veya çıkış hareketi bulunmuyor.
                       </td>
                     </tr>
-                  ))}
-                  <tr className="bg-sky-50/40">
-                    <td className="p-1">
-                      <select
-                        value={newLine.stokKodu}
-                        onChange={(e) => pickStockLine(e.target.value)}
-                        aria-label="Stok kodu seçin"
-                        className="h-9 w-28 rounded border border-slate-300 bg-white px-1.5"
-                      >
-                        <option value="">Stok seç...</option>
-                        {stocks.slice(0, 150).map((s) => (
-                          <option key={s.id} value={s.code}>
-                            {s.code}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="p-1">
-                      <input
-                        value={newLine.stokAdi}
-                        onChange={(e) => setNewLine({ ...newLine, stokAdi: e.target.value })}
-                        placeholder="Stok adı"
-                        className="h-9 w-full rounded border border-slate-300 bg-white px-2"
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        value={newLine.seriNo}
-                        onChange={(e) => setNewLine({ ...newLine, seriNo: e.target.value })}
-                        placeholder="Seri No"
-                        className="h-9 w-24 rounded border border-slate-300 bg-white px-2"
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        type="number"
-                        value={newLine.miktar}
-                        onChange={(e) => setNewLine({ ...newLine, miktar: Number(e.target.value) })}
-                        className="h-9 w-16 rounded border border-slate-300 bg-white px-1.5"
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        type="number"
-                        value={newLine.birimFiyat}
-                        onChange={(e) => setNewLine({ ...newLine, birimFiyat: Number(e.target.value) })}
-                        className="h-9 w-24 rounded border border-slate-300 bg-white px-1.5"
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        type="number"
-                        value={newLine.iskontoOrani}
-                        onChange={(e) => setNewLine({ ...newLine, iskontoOrani: Number(e.target.value) })}
-                        className="h-9 w-14 rounded border border-slate-300 bg-white px-1.5"
-                      />
-                    </td>
-                    <td className="p-1">
-                      <input
-                        type="number"
-                        value={newLine.kdvOrani}
-                        onChange={(e) => setNewLine({ ...newLine, kdvOrani: Number(e.target.value) })}
-                        className="h-9 w-14 rounded border border-slate-300 bg-white px-1.5"
-                      />
-                    </td>
-                    <td className="p-1 text-right font-semibold text-slate-500">Otomatik</td>
-                    <td className="p-1">
-                      <button
-                        type="button"
-                        onClick={addVoucherLine}
-                        className="h-9 rounded bg-sky-600 px-2.5 text-white font-semibold hover:bg-sky-700"
-                      >
-                        + Ekle
-                      </button>
-                    </td>
-                  </tr>
+                  ) : (
+                    paginatedMovements.map((v) => {
+                      const isEntry = v.fisTipi === "Stok GİRİŞ Fişi";
+                      const firstLine = v.lines && v.lines.length > 0 ? v.lines[0] : null;
+                      const lineSummary = firstLine
+                        ? `${firstLine.stokAdi} (${firstLine.miktar} adet)${
+                            v.lines && v.lines.length > 1 ? ` +${v.lines.length - 1} kalem` : ""
+                          }`
+                        : "";
+                      return (
+                        <tr key={v.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="px-5 py-3.5 text-slate-600 whitespace-nowrap">
+                            {formatDateTR(v.tarih)}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            {isEntry ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200/80">
+                                <ArrowDownLeft className="h-3.5 w-3.5" /> Giriş
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200/80">
+                                <ArrowUpRight className="h-3.5 w-3.5" /> Çıkış
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            {lineSummary && (
+                              <div className="font-semibold text-slate-900">{lineSummary}</div>
+                            )}
+                            {v.aciklama && (
+                              <div className={lineSummary ? "text-xs text-slate-500" : "text-slate-700"}>
+                                {v.aciklama}
+                              </div>
+                            )}
+                            {!lineSummary && !v.aciklama && (
+                              <span className="text-slate-400">-</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 text-right font-semibold text-slate-800 whitespace-nowrap">
+                            {formatMoney(v.genelToplam || v.tutar || 0)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => deleteVoucher(v.id)}
+                              title="Sil"
+                              aria-label="Stok hareketini sil"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="flex items-center gap-1.5 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={voucherForm.kdvHesapla}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, kdvHesapla: e.target.checked })}
-                  />{" "}
-                  KDV Hesapla
-                </label>
-                <label className="flex items-center gap-1.5 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={voucherForm.cariIsle}
-                    onChange={(e) => setVoucherForm({ ...voucherForm, cariIsle: e.target.checked })}
-                  />{" "}
-                  Cari Hesaba İşle
-                </label>
-                <span className="font-bold text-sky-900">
-                  Genel Toplam: {Math.round(grandTotal).toLocaleString("tr-TR")} ₺
-                </span>
-              </div>
-              <button
-                type="submit"
-                className="flex h-9 items-center gap-1 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
-              >
-                <Save className="h-3.5 w-3.5" /> Fişi Kaydet
-              </button>
-            </div>
-          </form>
 
-          <div className="rounded border border-slate-300 bg-white overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead className="bg-slate-100 text-slate-700">
-                <tr>
-                  {["ID", "Fiş Tipi", "Tarih", "Depo", "Firma/Müşteri", "İrsaliye/Fatura", "Açıklama", "Genel Toplam", "İşlemler"].map((h) => (
-                    <th key={h} className="border-b border-slate-200 px-2.5 py-2 text-left font-semibold whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedVouchers.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="px-3 py-6 text-center text-slate-400">
-                      Henüz stok fişi kaydı bulunmamaktadır.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedVouchers.map((v) => (
-                    <tr key={v.id} className="hover:bg-sky-50/70">
-                      <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">#{v.id}</td>
-                      <td className="px-2.5 py-1.5 font-semibold text-sky-900 whitespace-nowrap">{v.fisTipi}</td>
-                      <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDateTR(v.tarih)}</td>
-                      <td className="px-2.5 py-1.5">{v.depo}</td>
-                      <td className="px-2.5 py-1.5">{v.firmaAdi || v.musteriAdi || "-"}</td>
-                      <td className="px-2.5 py-1.5 font-mono">{v.faturaNo || v.irsaliyeNo || "-"}</td>
-                      <td className="px-2.5 py-1.5">{v.aciklama || "-"}</td>
-                      <td className="px-2.5 py-1.5 font-bold whitespace-nowrap">
-                        {v.genelToplam.toLocaleString("tr-TR")} ₺
-                      </td>
-                      <td className="px-2.5 py-1.5">
-                        <button
-                          type="button"
-                          onClick={() => deleteVoucher(v.id)}
-                          aria-label={`#${v.id} stok fişini sil`}
-                          title="Sil"
-                          className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-            {vouchers.length > PAGE_SIZE && (
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            {movements.length > PAGE_SIZE && (
+              <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-xs text-slate-600">
                 <span>
-                  Toplam {vouchers.length} kayıt • Sayfa {currentVoucherPage} / {voucherTotalPages}
+                  Toplam {movements.length} hareket • Sayfa {currentVoucherPage} / {voucherTotalPages}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     disabled={currentVoucherPage <= 1}
                     onClick={() => setVoucherPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                   >
                     Önceki
                   </button>
@@ -985,32 +874,388 @@ function StoklarContent() {
                     type="button"
                     disabled={currentVoucherPage >= voucherTotalPages}
                     onClick={() => setVoucherPage((p) => Math.min(voucherTotalPages, p + 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
                   >
                     Sonraki
                   </button>
                 </div>
               </div>
             )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+          </>
+        )}
+      </div>
 
-function SR({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-1 sm:gap-2">
-      <label className="sm:col-span-4 sm:text-right font-medium text-slate-600">{label}</label>
-      <div className="sm:col-span-8">{children}</div>
+      {/* Unified Modal: Product Create/Edit OR Stock Entry/Exit */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#0f294a]">
+                  {modalMode === "product"
+                    ? productForm.id
+                      ? "Ürünü Düzenle"
+                      : "Yeni Ürün Ekle"
+                    : "Stok Giriş / Çıkış"}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {modalMode === "product"
+                    ? "Temel ürün ve fiyat bilgilerini girin"
+                    : "Hareket kaydedildiğinde ürün stoğu anında güncellenir"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Kapat"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Mode Switcher (when not editing an existing product) */}
+            {!productForm.id && (
+              <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setModalMode("product")}
+                  className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                    modalMode === "product"
+                      ? "bg-white text-[#0f294a] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Yeni Ürün Kartı
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!movementForm.stockId && stocks.length > 0) {
+                      handleMovementStockChange(String(stocks[0].id));
+                    }
+                    setModalMode("movement");
+                  }}
+                  className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                    modalMode === "movement"
+                      ? "bg-white text-[#0f294a] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Stok Giriş / Çıkış
+                </button>
+              </div>
+            )}
+
+            {/* MODE 1: PRODUCT FORM */}
+            {modalMode === "product" && (
+              <form onSubmit={saveProduct} className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Ürün Kodu
+                    </label>
+                    <input
+                      value={productForm.code}
+                      onChange={(e) => setProductForm({ ...productForm, code: e.target.value })}
+                      placeholder="Otomatik"
+                      className={`${inputCls} font-mono`}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Ürün Adı <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      required
+                      value={productForm.name}
+                      onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
+                      placeholder="Örn: Demirdöküm Nitromix 24 kW Kombi"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Grup
+                    </label>
+                    <input
+                      list="stock-group-options"
+                      value={productForm.group1}
+                      onChange={(e) => setProductForm({ ...productForm, group1: e.target.value })}
+                      placeholder="Örn: Kombiler"
+                      className={inputCls}
+                    />
+                    <datalist id="stock-group-options">
+                      {groupSuggestions.map((g) => (
+                        <option key={g} value={g} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Birim
+                    </label>
+                    <select
+                      value={productForm.unit}
+                      onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                      className={inputCls}
+                    >
+                      {UNIT_OPTIONS.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Mevcut Miktar
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={productForm.quantity}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, quantity: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Kritik Miktar (Uyarı Eşiği)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={productForm.criticalQty}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, criticalQty: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Alış Fiyatı (₺)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={productForm.sonAlisFiyati}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, sonAlisFiyati: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Satış Fiyatı (₺)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={productForm.unitPrice}
+                      onChange={(e) =>
+                        setProductForm({ ...productForm, unitPrice: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-60"
+                  >
+                    <Save className="h-4 w-4" />
+                    {saving ? "Kaydediliyor..." : productForm.id ? "Güncelle" : "Ürünü Kaydet"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* MODE 2: STOCK MOVEMENT (GİRİŞ / ÇIKIŞ) */}
+            {modalMode === "movement" && (
+              <form onSubmit={saveMovement} className="mt-4 space-y-4">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleMovementStockChange(movementForm.stockId, "Stok GİRİŞ Fişi")
+                    }
+                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                      movementForm.fisTipi === "Stok GİRİŞ Fişi"
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <ArrowDownLeft className="h-4 w-4" /> Stok Giriş (+)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleMovementStockChange(movementForm.stockId, "Stok ÇIKIŞ Fişi")
+                    }
+                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                      movementForm.fisTipi === "Stok ÇIKIŞ Fişi"
+                        ? "border-amber-500 bg-amber-50 text-amber-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    <ArrowUpRight className="h-4 w-4" /> Stok Çıkış (-)
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    Ürün Seçin <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    required
+                    value={movementForm.stockId}
+                    onChange={(e) => handleMovementStockChange(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">Ürün seçiniz...</option>
+                    {stocks.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} — {s.name} (Mevcut: {s.quantity} {s.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Miktar <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={movementForm.miktar || ""}
+                      onChange={(e) =>
+                        setMovementForm({ ...movementForm, miktar: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Birim Fiyat (₺)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={movementForm.birimFiyat}
+                      onChange={(e) =>
+                        setMovementForm({ ...movementForm, birimFiyat: Number(e.target.value) })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Tarih
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={movementForm.tarih}
+                      onChange={(e) =>
+                        setMovementForm({ ...movementForm, tarih: e.target.value })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                    Açıklama (İsteğe Bağlı)
+                  </label>
+                  <input
+                    value={movementForm.aciklama}
+                    onChange={(e) =>
+                      setMovementForm({ ...movementForm, aciklama: e.target.value })
+                    }
+                    placeholder="Örn: Tedarikçi alımı veya usta teslimi..."
+                    className={inputCls}
+                  />
+                </div>
+
+                {selectedMovementStock && (
+                  <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs">
+                    <div>
+                      <span className="text-slate-500">Stok Değişimi: </span>
+                      <span className="font-semibold text-slate-700">
+                        {selectedMovementStock.quantity} → {previewNewQty}{" "}
+                        {selectedMovementStock.unit}
+                      </span>
+                    </div>
+                    <div className="font-bold text-[#0f294a]">
+                      Toplam: {formatMoney((Number(movementForm.miktar) || 0) * (Number(movementForm.birimFiyat) || 0))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Vazgeç
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving || !selectedMovementStock}
+                    className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-5 text-sm font-semibold text-white shadow-xs disabled:opacity-60 ${
+                      movementForm.fisTipi === "Stok GİRİŞ Fişi"
+                        ? "bg-emerald-600 hover:bg-emerald-700"
+                        : "bg-amber-600 hover:bg-amber-700"
+                    }`}
+                  >
+                    <Save className="h-4 w-4" />
+                    {saving ? "İşleniyor..." : "Hareketi Kaydet"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default function StoklarPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-xs text-slate-500">Yükleniyor...</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Yükleniyor...</div>}>
       <StoklarContent />
     </Suspense>
   );

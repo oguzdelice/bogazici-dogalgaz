@@ -2,67 +2,22 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, FolderOpen, Plus, Save, Trash2 } from "lucide-react";
-import { SALE_STAGES } from "@/lib/gaspro-menus";
+import { Briefcase, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import { SaleDetailDrawer } from "@/components/modules/SaleDetailDrawer";
+import {
+  ACTIVE_SALE_STAGES,
+  SaleDetailDrawer,
+  formatDateTR,
+  getStageDef,
+} from "@/components/modules/SaleDetailDrawer";
 import type { Sale } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
 
-const EMPTY_SALE = {
-  customerId: 1,
-  saleNo: "",
-  saleCode: "PROJE-DAIRE",
-  satisIsAdi: "İç Tesisat + Kombi",
-  salesperson: "Yönetici",
-  anlasmaTarihi: new Date().toISOString().slice(0, 10),
-  imalatBaslangic: "",
-  imalatBitis: "",
-  ustasi: "Hasan Usta Tesisat Ekibi",
-  cihazCalisma: "Doğalgaz",
-  sozlesmeKocanNo: "",
-  aboneNo: "",
-  aboneDaireNo: "",
-  tavsiyeEden: "",
-  odemeSekli: "Peşin + Taksit",
-  kabulOdemeSekli: "Peşin" as "Peşin" | "Vadeli",
-  pesinat: 0,
-  taksitSayisi: 1,
-  totalAmount: 50000,
-  paidAmount: 0,
-  malMaliyeti: 0,
-  dahiliGider: 0,
-  hariciGider: 0,
-  vadeFarki: 0,
-  stageCode: 2,
-  igdasProjectCode: "",
-  meterType: "G4",
-  deviceSerialNo: "",
-  beklemede: false,
-  iptal: false,
-  closed: false,
-  notes: "",
-};
-
-function formatDateTR(val?: string): string {
-  if (!val) return "-";
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
-  if (m) return `${m[3]}.${m[2]}.${m[1]}`;
-  return val;
-}
-
-function nextSaleNo(saleNos: string[]): string {
-  let maxNum = 500;
-  for (const code of saleNos) {
-    const match = /(\d+)$/.exec(code || "");
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
-  }
-  return `STS-2026-${maxNum + 1}`;
-}
+type DrawerState =
+  | { mode: "new"; customerId: number | null; sessionKey: number }
+  | { mode: "edit"; saleId: number; sessionKey: number }
+  | null;
 
 function SatislarContent() {
   const searchParams = useSearchParams();
@@ -70,48 +25,86 @@ function SatislarContent() {
   const kapaliParam = searchParams.get("kapali");
   const araParam = searchParams.get("ara") || "";
   const yeniParam = searchParams.get("yeni");
+  const customerIdParam = searchParams.get("customerId");
 
-  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
+  const parsedCustomerId =
+    customerIdParam && Number.isFinite(Number(customerIdParam))
+      ? Number(customerIdParam)
+      : null;
+
+  const { data, refresh, registerHandlers, showToast, confirmDelete } =
+    useGasPro();
+
   const [stageFilter, setStageFilter] = useState(agacParam || "all");
-  const [closedFilter, setClosedFilter] = useState(kapaliParam !== null ? kapaliParam : "0");
+  const [closedFilter, setClosedFilter] = useState(
+    kapaliParam !== null ? kapaliParam : "0"
+  );
   const [search, setSearch] = useState(araParam);
-  const [showForm, setShowForm] = useState(yeniParam === "1");
   const [page, setPage] = useState(1);
-  const [detailSale, setDetailSale] = useState<Sale | null>(null);
-  const [form, setForm] = useState(EMPTY_SALE);
+  const [drawer, setDrawer] = useState<DrawerState>(() =>
+    yeniParam === "1"
+      ? { mode: "new", customerId: parsedCustomerId, sessionKey: 1 }
+      : null
+  );
 
   // Sync URL query params cleanly during render without setState-in-effect
-  const urlKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${araParam}|${yeniParam ?? ""}`;
+  const urlKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${araParam}|${yeniParam ?? ""}|${customerIdParam ?? ""}`;
   const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
   if (prevUrlKey !== urlKey) {
     setPrevUrlKey(urlKey);
     setStageFilter(agacParam || "all");
     setClosedFilter(kapaliParam !== null ? kapaliParam : "0");
     setSearch(araParam);
-    setShowForm(yeniParam === "1");
     setPage(1);
+    if (yeniParam === "1") {
+      setDrawer((prev) => ({
+        mode: "new",
+        customerId: parsedCustomerId,
+        sessionKey: (prev?.sessionKey || 0) + 1,
+      }));
+    }
   }
 
   const sales = useMemo(() => data?.sales || [], [data?.sales]);
-  const customers = useMemo(() => data?.customers || [], [data?.customers]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  // Base scope by Aktif / Kapanmış / Tümü (used for live stage pill counts)
+  const scopedByStatus = useMemo(() => {
     return sales.filter((s) => {
       if (closedFilter === "0" && s.closed) return false;
       if (closedFilter === "1" && !s.closed) return false;
-      if (stageFilter !== "all" && String(s.stageCode) !== stageFilter) return false;
+      return true;
+    });
+  }, [sales, closedFilter]);
+
+  const stageCounts = useMemo(() => {
+    const map: Record<number, number> = {};
+    for (const s of scopedByStatus) {
+      map[s.stageCode] = (map[s.stageCode] || 0) + 1;
+    }
+    return map;
+  }, [scopedByStatus]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return scopedByStatus.filter((s) => {
+      if (stageFilter !== "all" && String(s.stageCode) !== stageFilter) {
+        return false;
+      }
       if (q) {
         return (
           s.customerName.toLowerCase().includes(q) ||
+          (s.phone || "").toLowerCase().includes(q) ||
           s.saleNo.toLowerCase().includes(q) ||
-          s.deviceSerialNo.toLowerCase().includes(q) ||
-          s.igdasProjectCode.toLowerCase().includes(q)
+          (s.igdasProjectCode || "").toLowerCase().includes(q) ||
+          (s.aboneNo || "").toLowerCase().includes(q) ||
+          (s.ustasi || "").toLowerCase().includes(q) ||
+          (s.satisIsAdi || "").toLowerCase().includes(q) ||
+          (s.neighborhood || "").toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [sales, closedFilter, stageFilter, search]);
+  }, [scopedByStatus, stageFilter, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -120,523 +113,433 @@ function SatislarContent() {
     [filtered, currentPage]
   );
 
+  const openNewDrawer = (custId: number | null = null) => {
+    setDrawer((prev) => ({
+      mode: "new",
+      customerId: custId,
+      sessionKey: (prev?.sessionKey || 0) + 1,
+    }));
+  };
+
+  const openEditDrawer = (sale: Sale) => {
+    setDrawer((prev) => ({
+      mode: "edit",
+      saleId: sale.id,
+      sessionKey: (prev?.sessionKey || 0) + 1,
+    }));
+  };
+
   useEffect(() => {
     registerHandlers({
-      onNew: () => setShowForm(true),
-      onCancel: () => setShowForm(false),
+      onNew: () => openNewDrawer(null),
+      onCancel: () => setDrawer(null),
       onExportCsv: () => {
         exportRowsToCsv(
-          "bogazici-dogalgaz-satislar",
-          ["Satış No", "Tarih", "Müşteri", "İş Adımı", "Proje Kodu", "Seri No", "Tutar", "Ödenen", "Kalan"],
+          "bogazici-dogalgaz-isler",
+          [
+            "İş No",
+            "Tarih",
+            "Müşteri",
+            "Telefon",
+            "İş Tipi",
+            "Usta",
+            "Aşama",
+            "Proje No",
+            "Toplam (₺)",
+            "Ödenen (₺)",
+            "Kalan (₺)",
+          ],
           filtered.map((s) => [
             s.saleNo,
             formatDateTR(s.saleDate),
             s.customerName,
-            s.stageName,
-            s.igdasProjectCode,
-            s.deviceSerialNo,
+            s.phone || "",
+            s.satisIsAdi || s.saleCode,
+            s.ustasi || "",
+            getStageDef(s.stageCode).label,
+            s.igdasProjectCode || "",
             s.totalAmount,
             s.paidAmount,
-            s.totalAmount - s.paidAmount,
+            Math.max(0, s.totalAmount - s.paidAmount),
           ])
         );
-        showToast("Satış listesi Excel (CSV) olarak indirildi.");
+        showToast("İşler & Satışlar listesi Excel (CSV) olarak indirildi.");
       },
     });
     return () => registerHandlers({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered.length]);
 
-  const saveSale = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const customer = customers.find((c) => c.id === Number(form.customerId)) || customers[0];
-    const st = SALE_STAGES.find((x) => x.stageKey === Number(form.stageCode)) || SALE_STAGES[0];
+  const updateStage = async (id: number, newStageCode: number) => {
+    const st = getStageDef(newStageCode);
     try {
       const res = await fetch("/api/gaspro/sales", {
-        method: "POST",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...form,
-          saleNo: form.saleNo.trim() || nextSaleNo(sales.map((s) => s.saleNo)),
-          customerId: customer?.id || 1,
-          customerName: customer?.fullName || "Müşteri",
-          phone: customer?.mobile || customer?.phone || "",
-          neighborhood: customer?.neighborhood || "",
-          saleDate: form.anlasmaTarihi,
-          stageName: st.label,
+          id,
+          stageCode: st.stageKey,
+          stageName: st.fullLabel,
         }),
       });
-      if (!res.ok) throw new Error("Satış kaydedilemedi");
-      setForm(EMPTY_SALE);
-      setShowForm(false);
-      await refresh();
-      showToast("Yeni satış/proje kartı kaydedildi.");
-    } catch {
-      showToast("Satış kartı kaydedilirken bir hata oluştu.");
-    }
-  };
-
-  const updateStage = async (id: number, newStageCode: number) => {
-    const st = SALE_STAGES.find((x) => x.stageKey === newStageCode);
-    try {
-      const res = await fetch("/api/gaspro/sales", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, stageCode: newStageCode, stageName: st?.label || "" }),
-      });
-      if (!res.ok) throw new Error("İş adımı güncellenemedi");
-      await refresh();
-      showToast(`İş adımı "${st?.label}" olarak güncellendi.`);
-    } catch {
-      showToast("İş adımı güncellenirken bir hata oluştu.");
-    }
-  };
-
-  const toggleClose = async (id: number, closed: boolean) => {
-    try {
-      const res = await fetch("/api/gaspro/sales", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, closed: !closed }),
-      });
-      if (!res.ok) throw new Error("Satış durumu güncellenemedi");
-      await refresh();
-      showToast(!closed ? "Satış kapatıldı." : "Satış yeniden açıldı.");
-    } catch {
-      showToast("Satış durumu güncellenirken bir hata oluştu.");
-    }
-  };
-
-  const deleteSale = (id: number) => {
-    confirmDelete("Bu satış / proje kaydını silmek istediğinize emin misiniz?", async () => {
-      try {
-        const res = await fetch(`/api/gaspro/sales?id=${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Satış silinemedi");
-        await refresh();
-        showToast("Satış kaydı silindi.");
-      } catch {
-        showToast("Satış kaydı silinirken bir hata oluştu.");
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Aşama güncellenemedi.");
       }
-    });
+      await refresh();
+      showToast(`Aşama "${st.label}" olarak güncellendi.`);
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Aşama güncellenirken bir hata oluştu."
+      );
+    }
   };
 
-  const netKar =
-    form.totalAmount - form.malMaliyeti - form.dahiliGider - form.hariciGider - form.vadeFarki;
+  const deleteSale = (sale: Sale) => {
+    confirmDelete(
+      `"${sale.saleNo} — ${sale.customerName}" iş kaydını silmek istediğinize emin misiniz?`,
+      async () => {
+        try {
+          const res = await fetch(`/api/gaspro/sales?id=${sale.id}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || "İş kaydı silinemedi.");
+          }
+          if (drawer?.mode === "edit" && drawer.saleId === sale.id) {
+            setDrawer(null);
+          }
+          await refresh();
+          showToast(`${sale.saleNo} iş kaydı silindi.`);
+        } catch (error) {
+          showToast(
+            error instanceof Error
+              ? error.message
+              : "İş kaydı silinirken bir hata oluştu."
+          );
+        }
+      }
+    );
+  };
+
+  const activeEditSale =
+    drawer?.mode === "edit"
+      ? sales.find((s) => s.id === drawer.saleId) || null
+      : null;
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2">
-        <div>
-          <h1 className="text-sm font-bold text-[#1b3a5c]">Satışlar / Proje &amp; SİDAŞ İş Takibi</h1>
-          <p className="text-[11px] text-slate-500">
-            Gösterilen: {filtered.length} kayıt • Sözleşme, Usta, Maliyet/Kâr Analizi ve SİDAŞ İş Adımları
-          </p>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 border-l-4 border-l-blue-600 bg-gradient-to-r from-blue-50/90 to-white p-5 shadow-xs">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
+            <Briefcase className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">
+              İşler &amp; Satışlar
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Gösterilen: <strong className="text-blue-700">{filtered.length}</strong>{" "}
+              kayıt • Satıra tıklayarak müşteri, SİDAŞ, malzeme, fatura ve tahsilatı tek ekranda yönetin.
+            </p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Müşteri / Proje / Seri no..."
-            className="h-9 rounded border border-slate-300 px-2.5 text-xs"
-          />
-          <select
-            value={stageFilter}
-            onChange={(e) => {
-              setStageFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="İş adımı filtresi"
-            className="h-9 rounded border border-slate-300 bg-white px-2.5 text-xs"
-          >
-            <option value="all">Tüm İş Adımları</option>
-            {SALE_STAGES.map((st) => (
-              <option key={st.id} value={String(st.stageKey)}>
-                {st.label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={closedFilter}
-            onChange={(e) => {
-              setClosedFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Satış durumu filtresi"
-            className="h-9 rounded border border-slate-300 bg-white px-2.5 text-xs"
-          >
-            <option value="0">Aktif Satışlar</option>
-            <option value="1">Kapanmış Satışlar</option>
-            <option value="all">Tümü</option>
-          </select>
+
+        <button
+          type="button"
+          onClick={() => openNewDrawer(null)}
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-indigo-700"
+        >
+          <Plus className="h-5 w-5" />
+          Yeni İş Başlat
+        </button>
+      </div>
+
+      {/* Filters Card: 6 SİDAŞ Stage Pills + Status Segmented Control + Instant Search */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+        {/* 6 SİDAŞ Stage Filter Pills */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowForm((v) => !v)}
-            className="flex h-9 items-center gap-1 rounded bg-sky-600 px-3 text-xs font-medium text-white hover:bg-sky-700"
+            onClick={() => {
+              setStageFilter("all");
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+              stageFilter === "all"
+                ? "border-[#0f294a] bg-[#0f294a] text-white"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+            }`}
           >
-            <Plus className="h-3.5 w-3.5" /> {showForm ? "Formu Gizle" : "Yeni Satış"}
+            <span>Tümü</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                stageFilter === "all"
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-200/80 text-slate-700"
+              }`}
+            >
+              {scopedByStatus.length}
+            </span>
           </button>
+
+          {ACTIVE_SALE_STAGES.map((st) => {
+            const active = stageFilter === String(st.stageKey);
+            const count = stageCounts[st.stageKey] || 0;
+            return (
+              <button
+                key={st.stageKey}
+                type="button"
+                onClick={() => {
+                  setStageFilter(active ? "all" : String(st.stageKey));
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active ? st.pillActiveClass : st.badgeClass
+                }`}
+              >
+                <span>{st.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                    active
+                      ? "bg-white/25 text-white"
+                      : "bg-white/80 text-current"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Status Segmented Control + Instant Search */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            {(
+              [
+                { value: "0", label: "Aktif" },
+                { value: "1", label: "Kapanmış" },
+                { value: "all", label: "Tümü" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  setClosedFilter(opt.value);
+                  setPage(1);
+                }}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  closedFilter === opt.value
+                    ? "bg-white text-[#0f294a] shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Müşteri, telefon, iş no, proje no, usta..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Aramayı temizle"
+                onClick={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {showForm && (
-        <form onSubmit={saveSale} className="rounded border border-sky-300 bg-white p-3 space-y-3 text-xs">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            {/* Left 8 cols: Sale Form Fields */}
-            <div className="lg:col-span-8 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <SRow label="Müşteri">
-                <select
-                  value={form.customerId}
-                  onChange={(e) => setForm({ ...form, customerId: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-                >
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.fullName}
-                    </option>
-                  ))}
-                </select>
-              </SRow>
-              <SRow label="Satış No / Kodu">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={form.saleNo}
-                    onChange={(e) => setForm({ ...form, saleNo: e.target.value })}
-                    placeholder="Otomatik"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={form.saleCode}
-                    onChange={(e) => setForm({ ...form, saleCode: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Abone No / Daire">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={form.aboneNo}
-                    onChange={(e) => setForm({ ...form, aboneNo: e.target.value })}
-                    placeholder="Abone No"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={form.aboneDaireNo}
-                    onChange={(e) => setForm({ ...form, aboneDaireNo: e.target.value })}
-                    placeholder="Daire"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Sözleşme Koçan No">
-                <input
-                  value={form.sozlesmeKocanNo}
-                  onChange={(e) => setForm({ ...form, sozlesmeKocanNo: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </SRow>
-              <SRow label="Satışı Yapan / Usta">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={form.salesperson}
-                    onChange={(e) => setForm({ ...form, salesperson: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={form.ustasi}
-                    onChange={(e) => setForm({ ...form, ustasi: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Anlaşma Tarihi">
-                <input
-                  type="date"
-                  value={form.anlasmaTarihi}
-                  onChange={(e) => setForm({ ...form, anlasmaTarihi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </SRow>
-              <SRow label="İmalat Başlangıç / Bitiş">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    type="date"
-                    value={form.imalatBaslangic}
-                    onChange={(e) => setForm({ ...form, imalatBaslangic: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2"
-                  />
-                  <input
-                    type="date"
-                    value={form.imalatBitis}
-                    onChange={(e) => setForm({ ...form, imalatBitis: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Aktif İş Adımı">
-                <select
-                  value={form.stageCode}
-                  onChange={(e) => setForm({ ...form, stageCode: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-                >
-                  {SALE_STAGES.map((st) => (
-                    <option key={st.id} value={st.stageKey}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
-              </SRow>
-              <SRow label="SİDAŞ Proje No">
-                <input
-                  value={form.igdasProjectCode}
-                  onChange={(e) => setForm({ ...form, igdasProjectCode: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </SRow>
-              <SRow label="Cihaz Seri No / Sayaç">
-                <div className="grid grid-cols-3 gap-1.5">
-                  <input
-                    value={form.deviceSerialNo}
-                    onChange={(e) => setForm({ ...form, deviceSerialNo: e.target.value })}
-                    placeholder="Seri No"
-                    className="col-span-2 h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    value={form.meterType}
-                    onChange={(e) => setForm({ ...form, meterType: e.target.value })}
-                    placeholder="G4"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Ödeme Şekli / Peşinat">
-                <div className="grid grid-cols-2 gap-1.5">
-                  <input
-                    value={form.odemeSekli}
-                    onChange={(e) => setForm({ ...form, odemeSekli: e.target.value })}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                  <input
-                    type="number"
-                    value={form.paidAmount}
-                    onChange={(e) => setForm({ ...form, paidAmount: Number(e.target.value) })}
-                    placeholder="Ödenen"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-              </SRow>
-              <SRow label="Durum">
-                <div className="flex items-center gap-3 pt-1">
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={form.beklemede}
-                      onChange={(e) => setForm({ ...form, beklemede: e.target.checked })}
-                    />{" "}
-                    Beklemede
-                  </label>
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={form.iptal}
-                      onChange={(e) => setForm({ ...form, iptal: e.target.checked })}
-                    />{" "}
-                    İptal
-                  </label>
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      checked={form.closed}
-                      onChange={(e) => setForm({ ...form, closed: e.target.checked })}
-                    />{" "}
-                    Kapandı
-                  </label>
-                </div>
-              </SRow>
-            </div>
-
-            {/* Right 4 cols: Live Satış Analizi Box */}
-            <div className="lg:col-span-4 rounded border border-slate-300 bg-slate-50 p-2.5 space-y-1.5">
-              <div className="font-bold text-[#1b3a5c] border-b border-slate-200 pb-1">Satış Analizi (Canlı)</div>
-              <SRow label="KDV Dahil Tutar (₺)">
-                <input
-                  type="number"
-                  value={form.totalAmount}
-                  onChange={(e) => setForm({ ...form, totalAmount: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-right font-semibold"
-                />
-              </SRow>
-              <SRow label="Mal Maliyeti (₺)">
-                <input
-                  type="number"
-                  value={form.malMaliyeti}
-                  onChange={(e) => setForm({ ...form, malMaliyeti: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-right"
-                />
-              </SRow>
-              <SRow label="Dahili Gider (₺)">
-                <input
-                  type="number"
-                  value={form.dahiliGider}
-                  onChange={(e) => setForm({ ...form, dahiliGider: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-right"
-                />
-              </SRow>
-              <SRow label="Harici Gider (₺)">
-                <input
-                  type="number"
-                  value={form.hariciGider}
-                  onChange={(e) => setForm({ ...form, hariciGider: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-right"
-                />
-              </SRow>
-              <SRow label="Vade Farkı (₺)">
-                <input
-                  type="number"
-                  value={form.vadeFarki}
-                  onChange={(e) => setForm({ ...form, vadeFarki: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-right"
-                />
-              </SRow>
-              <div className="flex justify-between border-t border-slate-300 pt-1.5 font-bold text-emerald-800">
-                <span>NET KÂR:</span>
-                <span>{netKar.toLocaleString("tr-TR")} ₺</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-slate-200 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="h-9 rounded border border-slate-300 px-3.5 hover:bg-slate-50"
-            >
-              Vazgeç
-            </button>
-            <button
-              type="submit"
-              className="flex h-9 items-center gap-1 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
-            >
-              <Save className="h-3.5 w-3.5" /> Satışı Kaydet
-            </button>
-          </div>
-        </form>
-      )}
-
-      <div className="rounded border border-slate-300 bg-white overflow-x-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead className="bg-slate-100 text-slate-700">
-            <tr>
-              {[
-                "Satış No",
-                "Tarih",
-                "Müşteri",
-                "Mahalle",
-                "Proje Kodu",
-                "Seri No",
-                "Aktif İş Adımı",
-                "Tutar",
-                "Kalan",
-                "İşlem",
-              ].map((h) => (
-                <th key={h} className="border-b border-slate-200 px-2.5 py-2 text-left font-semibold whitespace-nowrap">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {paginatedSales.length === 0 ? (
+      {/* Modern Airy Table */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-100/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
               <tr>
-                <td colSpan={10} className="px-3 py-6 text-center text-slate-400">
-                  Seçili filtrelere uygun satış kaydı bulunamadı.
-                </td>
+                <th className="px-4 py-3.5 whitespace-nowrap">İş No</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Tarih</th>
+                <th className="px-4 py-3.5 whitespace-nowrap">
+                  Müşteri &amp; Tel
+                </th>
+                <th className="px-4 py-3.5 whitespace-nowrap">
+                  İş Tipi / Usta
+                </th>
+                <th className="px-4 py-3.5 whitespace-nowrap">Aşama</th>
+                <th className="px-4 py-3.5 text-right whitespace-nowrap">
+                  Toplam / Kalan
+                </th>
+                <th className="px-4 py-3.5 text-right whitespace-nowrap">
+                  İşlemler
+                </th>
               </tr>
-            ) : (
-              paginatedSales.map((s) => {
-                const remaining = s.totalAmount - s.paidAmount;
-                return (
-                  <tr key={s.id} className="hover:bg-sky-50/70">
-                    <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">{s.saleNo}</td>
-                    <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDateTR(s.saleDate)}</td>
-                    <td className="px-2.5 py-1.5 font-semibold text-sky-800 whitespace-nowrap">{s.customerName}</td>
-                    <td className="px-2.5 py-1.5">{s.neighborhood}</td>
-                    <td className="px-2.5 py-1.5 font-mono">{s.igdasProjectCode || "-"}</td>
-                    <td className="px-2.5 py-1.5 font-mono">{s.deviceSerialNo || "-"}</td>
-                    <td className="px-2.5 py-1.5">
-                      <select
-                        value={s.stageCode}
-                        onChange={(e) => updateStage(s.id, Number(e.target.value))}
-                        aria-label={`${s.saleNo} iş adımı`}
-                        className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] font-medium text-slate-800"
-                      >
-                        {SALE_STAGES.map((st) => (
-                          <option key={st.id} value={st.stageKey}>
-                            {st.label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2.5 py-1.5 font-semibold whitespace-nowrap">
-                      {s.totalAmount.toLocaleString("tr-TR")} ₺
-                    </td>
-                    <td
-                      className={`px-2.5 py-1.5 whitespace-nowrap font-medium ${
-                        remaining > 0 ? "text-rose-700" : "text-emerald-700"
-                      }`}
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {paginatedSales.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="px-6 py-12 text-center text-sm text-slate-400"
+                  >
+                    Seçili filtrelere uygun iş kaydı bulunamadı.
+                  </td>
+                </tr>
+              ) : (
+                paginatedSales.map((s) => {
+                  const remaining = Math.max(0, s.totalAmount - s.paidAmount);
+                  const stDef = getStageDef(s.stageCode);
+                  return (
+                    <tr
+                      key={s.id}
+                      onClick={() => openEditDrawer(s)}
+                      className="cursor-pointer transition hover:bg-blue-50/40"
                     >
-                      {remaining.toLocaleString("tr-TR")} ₺
-                    </td>
-                    <td className="px-2.5 py-1.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setDetailSale(s)}
-                          title="Satış Detayı (SİDAŞ, Malzemeler, Ödeme Planı)"
-                          aria-label={`${s.saleNo} satış detayını aç`}
-                          className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                      <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                        <div className="font-mono text-xs font-bold text-[#0f294a]">
+                          {s.saleNo}
+                        </div>
+                        {s.igdasProjectCode && (
+                          <div className="font-mono text-[11px] text-slate-400">
+                            {s.igdasProjectCode}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3.5 align-middle whitespace-nowrap text-slate-600">
+                        {formatDateTR(s.saleDate)}
+                      </td>
+
+                      <td className="px-4 py-3.5 align-middle">
+                        <div className="font-semibold text-slate-900">
+                          {s.customerName}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {s.phone || "-"}
+                          {s.neighborhood ? ` • ${s.neighborhood}` : ""}
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3.5 align-middle">
+                        <div className="font-medium text-slate-800">
+                          {s.satisIsAdi || s.saleCode || "-"}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {s.ustasi || "Usta atanmadı"}
+                        </div>
+                      </td>
+
+                      <td
+                        className="px-4 py-3.5 align-middle whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <select
+                          aria-label={`${s.saleNo} aşaması`}
+                          value={s.stageCode}
+                          onChange={(e) =>
+                            updateStage(s.id, Number(e.target.value))
+                          }
+                          className={`h-8 rounded-full border px-3 text-xs font-semibold focus:outline-none ${stDef.badgeClass}`}
                         >
-                          <FolderOpen className="h-3.5 w-3.5" /> Detay
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleClose(s.id, s.closed)}
-                          title={s.closed ? "Yeniden Aç" : "Satışı Kapat"}
-                          aria-label={s.closed ? `${s.saleNo} satışını yeniden aç` : `${s.saleNo} satışını kapat`}
-                          className="rounded p-1 text-emerald-700 hover:bg-emerald-50"
+                          {!ACTIVE_SALE_STAGES.some(
+                            (st) => st.stageKey === s.stageCode
+                          ) && (
+                            <option value={s.stageCode}>
+                              {s.stageName || `Aşama ${s.stageCode}`}
+                            </option>
+                          )}
+                          {ACTIVE_SALE_STAGES.map((st) => (
+                            <option
+                              key={st.stageKey}
+                              value={st.stageKey}
+                              className="bg-white text-slate-900"
+                            >
+                              {st.label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
+                        <div className="font-bold text-slate-900">
+                          {s.totalAmount.toLocaleString("tr-TR")} ₺
+                        </div>
+                        <div
+                          className={`text-xs font-semibold ${
+                            remaining > 0 ? "text-rose-600" : "text-emerald-600"
+                          }`}
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteSale(s.id)}
-                          title="Sil"
-                          aria-label={`${s.saleNo} satışını sil`}
-                          className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                          {remaining > 0
+                            ? `Kalan: ${remaining.toLocaleString("tr-TR")} ₺`
+                            : "0 ₺ (Ödendi)"}
+                        </div>
+                      </td>
+
+                      <td
+                        className="px-4 py-3.5 align-middle text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditDrawer(s)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            Aç / Yönet
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`${s.saleNo} kaydını sil`}
+                            onClick={() => deleteSale(s)}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
         {filtered.length > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-5 py-3 text-xs text-slate-600">
             <span>
-              Toplam {filtered.length} kayıt • Sayfa {currentPage} / {totalPages}
+              Toplam <strong>{filtered.length}</strong> kayıt • Sayfa{" "}
+              <strong>{currentPage}</strong> / {totalPages}
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                className="h-8 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
                 Önceki
               </button>
@@ -644,7 +547,7 @@ function SatislarContent() {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
+                className="h-8 rounded-lg border border-slate-200 bg-white px-3 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50"
               >
                 Sonraki
               </button>
@@ -653,25 +556,26 @@ function SatislarContent() {
         )}
       </div>
 
-      {detailSale && (
-        <SaleDetailDrawer sale={detailSale} onClose={() => setDetailSale(null)} />
+      {/* Unified Single-Screen Job & Invoice & Collection Drawer */}
+      {drawer && (drawer.mode === "new" || activeEditSale) && (
+        <SaleDetailDrawer
+          key={drawer.sessionKey}
+          sale={drawer.mode === "edit" ? activeEditSale : null}
+          initialCustomerId={drawer.mode === "new" ? drawer.customerId : null}
+          onClose={() => setDrawer(null)}
+        />
       )}
-    </div>
-  );
-}
-
-function SRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-1 sm:gap-2">
-      <label className="sm:col-span-5 sm:text-right font-medium text-slate-600">{label}</label>
-      <div className="sm:col-span-7">{children}</div>
     </div>
   );
 }
 
 export default function SatislarPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-xs text-slate-500">Yükleniyor...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-slate-500">Yükleniyor...</div>
+      }
+    >
       <SatislarContent />
     </Suspense>
   );

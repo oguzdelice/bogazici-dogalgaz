@@ -2,44 +2,80 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FileSpreadsheet, FileText, Plus, Save, Trash2, X } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Building2,
+  FileSpreadsheet,
+  FileText,
+  Landmark,
+  Search,
+  Trash2,
+  Users,
+  Wallet,
+  Wrench,
+  X,
+} from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import type { AccountItem } from "@/types/gaspro";
+import type { AccountItem, AccountVoucher } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
 
-const EMPTY_VOUCHER = {
-  fisTuru: "Tahsilat Fişi",
-  fisNo: "",
-  fisTarihi: new Date().toISOString().slice(0, 10),
-  makbuzNo: "",
-  belgeNo: "",
-  belgeTarihi: "",
-  borcluHesapKodu: "100.01",
-  borcluHesapAdi: "Merkez TL Kasası",
-  alacakliHesapKodu: "120.01.001",
-  alacakliHesapAdi: "",
-  musteriAdi: "",
-  firmaAdi: "",
-  satisNo: "",
-  odemeCinsi: "Nakit",
-  banka: "",
-  senetSubesi: "",
-  vade: "",
-  bankayaVerilmesin: false,
-  dovizli: false,
-  dovizCinsi: "TRY",
-  dovizKuru: 1,
-  tutar: 0,
-  kdvTutari: 0,
-  aciklama: "",
-};
+type VoucherKind =
+  | "Tahsilat Fişi"
+  | "Gelir Fişi"
+  | "Gider Fişi"
+  | "Ödeme Fişi"
+  | "Usta Hakedişi Ödemesi";
+
+const PAYMENT_METHODS = ["Peşin", "Kredi Kartı", "Havale / EFT", "Senet"];
+
+interface VoucherFormState {
+  fisTuru: VoucherKind;
+  counterparty: string;
+  odemeCinsi: string;
+  tutar: string;
+  fisTarihi: string;
+  aciklama: string;
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function createInitialForm(fisTuru: VoucherKind = "Tahsilat Fişi"): VoucherFormState {
+  return {
+    fisTuru,
+    counterparty: "",
+    odemeCinsi: "Peşin",
+    tutar: "",
+    fisTarihi: todayIso(),
+    aciklama: "",
+  };
+}
 
 function formatDateTR(val?: string): string {
   if (!val) return "-";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
   if (m) return `${m[3]}.${m[2]}.${m[1]}`;
   return val;
+}
+
+function formatCurrencyTR(amount: number): string {
+  return `${amount.toLocaleString("tr-TR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })} ₺`;
+}
+
+function isIncomeVoucher(fisTuru: string): boolean {
+  const lower = (fisTuru || "").toLocaleLowerCase("tr-TR");
+  return lower.includes("tahsilat") || lower.includes("gelir");
+}
+
+function isUstaVoucher(fisTuru: string): boolean {
+  const lower = (fisTuru || "").toLocaleLowerCase("tr-TR");
+  return lower.includes("usta") || lower.includes("hakediş") || lower.includes("hakedis");
 }
 
 function nextVoucherNo(fisNos: string[]): string {
@@ -51,852 +87,1028 @@ function nextVoucherNo(fisNos: string[]): string {
       if (Number.isFinite(n) && n > maxNum) maxNum = n;
     }
   }
-  return `FIS-2026-${String(maxNum + 1).padStart(3, "0")}`;
+  const year = new Date().getFullYear();
+  return `FIS-${year}-${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+function buildAccountMapping(fisTuru: VoucherKind, odemeCinsi: string, counterparty: string) {
+  const isCash = odemeCinsi === "Peşin" || odemeCinsi === "Nakit";
+  const liquidCode = isCash ? "100.01" : "102.01";
+  const liquidName = isCash ? "Merkez TL Kasası" : "Banka Hesabı";
+
+  if (fisTuru === "Tahsilat Fişi" || fisTuru === "Gelir Fişi") {
+    return {
+      borcluHesapKodu: liquidCode,
+      borcluHesapAdi: liquidName,
+      alacakliHesapKodu: fisTuru === "Tahsilat Fişi" ? "120.01" : "600.01",
+      alacakliHesapAdi: counterparty || (fisTuru === "Tahsilat Fişi" ? "Müşteri Alacakları" : "Diğer Gelirler"),
+      musteriAdi: counterparty,
+      firmaAdi: "",
+    };
+  }
+
+  if (fisTuru === "Usta Hakedişi Ödemesi" || fisTuru === "Ödeme Fişi") {
+    return {
+      borcluHesapKodu: "320.01",
+      borcluHesapAdi: counterparty || "Usta / Firma Borçları",
+      alacakliHesapKodu: liquidCode,
+      alacakliHesapAdi: liquidName,
+      musteriAdi: "",
+      firmaAdi: counterparty,
+    };
+  }
+
+  return {
+    borcluHesapKodu: "770.01",
+    borcluHesapAdi: counterparty || "Genel Giderler",
+    alacakliHesapKodu: liquidCode,
+    alacakliHesapAdi: liquidName,
+    musteriAdi: "",
+    firmaAdi: counterparty,
+  };
+}
+
+function getInitialModalKind(yeniParam: string | null, tabParam: string | null): VoucherKind | null {
+  if (yeniParam === "tahsilat" || tabParam === "tahsilat") return "Tahsilat Fişi";
+  if (yeniParam === "gider" || yeniParam === "odeme") return "Gider Fişi";
+  if (yeniParam === "hakedis") return "Usta Hakedişi Ödemesi";
+  return null;
 }
 
 function HesaplarContent() {
   const searchParams = useSearchParams();
+  const yeniParam = searchParams.get("yeni");
   const tabParam = searchParams.get("tab");
-  const fisParam = searchParams.get("fis");
 
   const { data, refresh, showToast, confirmDelete } = useGasPro();
-  const [activeTab, setActiveTab] = useState<"plan" | "tahsilat" | "mahsup">(
-    tabParam === "tahsilat" ? "tahsilat" : tabParam === "mahsup" ? "mahsup" : "plan"
+
+  const initialModalKind = getInitialModalKind(yeniParam, tabParam);
+  const [activeTab, setActiveTab] = useState<"hareketler" | "hesaplar">("hareketler");
+  const [modalOpen, setModalOpen] = useState<boolean>(initialModalKind !== null);
+  const [form, setForm] = useState<VoucherFormState>(() =>
+    createInitialForm(initialModalKind ?? "Tahsilat Fişi")
   );
+  const [saving, setSaving] = useState(false);
 
-  // Account plan form
-  const [showAccForm, setShowAccForm] = useState(false);
-  const [ledgerAccount, setLedgerAccount] = useState<AccountItem | null>(null);
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [type, setType] = useState<"Kasa" | "Banka" | "Müşteri" | "Firma/Usta" | "Gider" | "Gelir">("Müşteri");
-  const [maliyetGrubu, setMaliyetGrubu] = useState("");
-  const [debit, setDebit] = useState("0");
-  const [credit, setCredit] = useState("0");
-
-  // Voucher form & pagination
-  const [voucher, setVoucher] = useState(EMPTY_VOUCHER);
-  const [accPage, setAccPage] = useState(1);
+  // Filters & Pagination - Hareketler
+  const [voucherQuery, setVoucherQuery] = useState("");
+  const [voucherTypeFilter, setVoucherTypeFilter] = useState<
+    "all" | "income" | "expense" | "usta"
+  >("all");
   const [voucherPage, setVoucherPage] = useState(1);
 
+  // Filters & Pagination - Açık Hesaplar
+  const [accQuery, setAccQuery] = useState("");
+  const [onlyWithBalance, setOnlyWithBalance] = useState(true);
+  const [accTypeFilter, setAccTypeFilter] = useState<string>("all");
+  const [accPage, setAccPage] = useState(1);
+
+  // Ekstre Modal
+  const [ledgerAccount, setLedgerAccount] = useState<AccountItem | null>(null);
+
   // Sync URL query params cleanly during render without setState-in-effect
-  const urlKey = `${tabParam ?? ""}|${fisParam ?? ""}`;
+  const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}`;
   const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
   if (prevUrlKey !== urlKey) {
     setPrevUrlKey(urlKey);
-    setActiveTab(
-      tabParam === "tahsilat" ? "tahsilat" : tabParam === "mahsup" ? "mahsup" : "plan"
-    );
-    if (fisParam) {
-      setVoucher((prev) => ({ ...prev, fisTuru: fisParam }));
+    const nextKind = getInitialModalKind(yeniParam, tabParam);
+    if (nextKind) {
+      setForm(createInitialForm(nextKind));
+      setModalOpen(true);
     }
   }
 
-  // Close Cari Ekstre modal on Escape key
+  // Close modals on Escape key
   useEffect(() => {
-    if (!ledgerAccount) return;
+    if (!modalOpen && !ledgerAccount) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLedgerAccount(null);
+      if (e.key === "Escape") {
+        if (ledgerAccount) setLedgerAccount(null);
+        else if (modalOpen) setModalOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [ledgerAccount]);
+  }, [modalOpen, ledgerAccount]);
 
   const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
+  const customers = useMemo(() => data?.customers || [], [data?.customers]);
+  const companies = useMemo(() => data?.companies || [], [data?.companies]);
 
-  const totalDebit = useMemo(() => accounts.reduce((sum, a) => sum + a.debit, 0), [accounts]);
-  const totalCredit = useMemo(() => accounts.reduce((sum, a) => sum + a.credit, 0), [accounts]);
+  const paymentOptions = useMemo(() => {
+    const catalogMethods = (data?.catalogs || [])
+      .filter((c) => c.catalogKey === "odeme_cinsleri" && c.active !== false)
+      .map((c) => c.name.trim())
+      .filter(Boolean);
+    const merged = [...PAYMENT_METHODS];
+    for (const m of catalogMethods) {
+      if (!merged.some((x) => x.toLocaleLowerCase("tr-TR") === m.toLocaleLowerCase("tr-TR"))) {
+        merged.push(m);
+      }
+    }
+    return merged;
+  }, [data?.catalogs]);
 
-  const accTotalPages = Math.max(1, Math.ceil(accounts.length / PAGE_SIZE));
-  const currentAccPage = Math.min(accPage, accTotalPages);
-  const paginatedAccounts = useMemo(
-    () => accounts.slice((currentAccPage - 1) * PAGE_SIZE, currentAccPage * PAGE_SIZE),
-    [accounts, currentAccPage]
-  );
+  const counterpartySuggestions = useMemo(() => {
+    const set = new Set<string>();
+    if (isIncomeVoucher(form.fisTuru)) {
+      for (const c of customers) if (c.fullName) set.add(c.fullName);
+      for (const co of companies) if (co.unvan) set.add(co.unvan);
+    } else {
+      for (const co of companies) if (co.unvan) set.add(co.unvan);
+      for (const c of customers) if (c.fullName) set.add(c.fullName);
+    }
+    return Array.from(set).slice(0, 150);
+  }, [customers, companies, form.fisTuru]);
 
-  const voucherTotalPages = Math.max(1, Math.ceil(vouchers.length / PAGE_SIZE));
+  // 4 Finance Summary Cards
+  const summary = useMemo(() => {
+    let nakitKasa = 0;
+    let banka = 0;
+    let musteriAlacak = 0;
+    let ustaFirmaBorc = 0;
+
+    for (const a of accounts) {
+      const net = (a.debit || 0) - (a.credit || 0);
+      if (a.type === "Kasa") nakitKasa += net;
+      else if (a.type === "Banka") banka += net;
+      else if (a.type === "Müşteri") musteriAlacak += net;
+      else if (a.type === "Firma/Usta") ustaFirmaBorc += (a.credit || 0) - (a.debit || 0);
+    }
+
+    return { nakitKasa, banka, musteriAlacak, ustaFirmaBorc };
+  }, [accounts]);
+
+  // Filtered Vouchers
+  const filteredVouchers = useMemo(() => {
+    const q = voucherQuery.trim().toLocaleLowerCase("tr-TR");
+    return [...vouchers]
+      .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id)
+      .filter((v) => {
+        if (voucherTypeFilter === "income" && !isIncomeVoucher(v.fisTuru)) return false;
+        if (voucherTypeFilter === "expense" && isIncomeVoucher(v.fisTuru)) return false;
+        if (voucherTypeFilter === "usta" && !isUstaVoucher(v.fisTuru)) return false;
+        if (!q) return true;
+        const haystack = [
+          v.fisNo,
+          v.fisTuru,
+          v.musteriAdi,
+          v.firmaAdi,
+          v.aciklama,
+          v.odemeCinsi,
+          v.satisNo,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLocaleLowerCase("tr-TR");
+        return haystack.includes(q);
+      });
+  }, [vouchers, voucherQuery, voucherTypeFilter]);
+
+  const voucherTotalPages = Math.max(1, Math.ceil(filteredVouchers.length / PAGE_SIZE));
   const currentVoucherPage = Math.min(voucherPage, voucherTotalPages);
   const paginatedVouchers = useMemo(
-    () => vouchers.slice((currentVoucherPage - 1) * PAGE_SIZE, currentVoucherPage * PAGE_SIZE),
-    [vouchers, currentVoucherPage]
+    () =>
+      filteredVouchers.slice(
+        (currentVoucherPage - 1) * PAGE_SIZE,
+        currentVoucherPage * PAGE_SIZE
+      ),
+    [filteredVouchers, currentVoucherPage]
   );
 
-  const matchedLedgerVouchers = useMemo(() => {
+  // Filtered Accounts
+  const filteredAccounts = useMemo(() => {
+    const q = accQuery.trim().toLocaleLowerCase("tr-TR");
+    return accounts.filter((a) => {
+      const bal = (a.debit || 0) - (a.credit || 0);
+      if (onlyWithBalance && Math.abs(bal) < 0.01) return false;
+      if (accTypeFilter !== "all" && a.type !== accTypeFilter) return false;
+      if (!q) return true;
+      const haystack = `${a.code} ${a.name} ${a.type}`.toLocaleLowerCase("tr-TR");
+      return haystack.includes(q);
+    });
+  }, [accounts, accQuery, onlyWithBalance, accTypeFilter]);
+
+  const accTotalPages = Math.max(1, Math.ceil(filteredAccounts.length / PAGE_SIZE));
+  const currentAccPage = Math.min(accPage, accTotalPages);
+  const paginatedAccounts = useMemo(
+    () =>
+      filteredAccounts.slice((currentAccPage - 1) * PAGE_SIZE, currentAccPage * PAGE_SIZE),
+    [filteredAccounts, currentAccPage]
+  );
+
+  // Ekstre vouchers for selected account
+  const matchedLedgerVouchers = useMemo<AccountVoucher[]>(() => {
     if (!ledgerAccount) return [];
-    const accName = ledgerAccount.name.trim().toLowerCase();
-    return vouchers.filter(
-      (v) =>
-        (accName && (v.musteriAdi || "").toLowerCase().includes(accName)) ||
-        (accName && (v.firmaAdi || "").toLowerCase().includes(accName)) ||
-        (v.borcluHesapKodu || "") === ledgerAccount.code ||
-        (v.alacakliHesapKodu || "") === ledgerAccount.code
-    );
+    const accName = ledgerAccount.name.trim().toLocaleLowerCase("tr-TR");
+    const accCode = ledgerAccount.code.trim();
+    return vouchers
+      .filter(
+        (v) =>
+          (accCode && (v.borcluHesapKodu || "").trim() === accCode) ||
+          (accCode && (v.alacakliHesapKodu || "").trim() === accCode) ||
+          (accName && (v.musteriAdi || "").toLocaleLowerCase("tr-TR").includes(accName)) ||
+          (accName && (v.firmaAdi || "").toLocaleLowerCase("tr-TR").includes(accName)) ||
+          (accName && (v.borcluHesapAdi || "").toLocaleLowerCase("tr-TR").includes(accName)) ||
+          (accName && (v.alacakliHesapAdi || "").toLocaleLowerCase("tr-TR").includes(accName))
+      )
+      .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id);
   }, [ledgerAccount, vouchers]);
 
-  const saveAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const res = await fetch("/api/gaspro/accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          aktif: true,
-          code,
-          name,
-          type,
-          maliyetGrubu,
-          debit: Number(debit) || 0,
-          credit: Number(credit) || 0,
-          currency: "TRY",
-        }),
-      });
-      if (!res.ok) throw new Error("Hesap kaydedilemedi");
-      setCode("");
-      setName("");
-      setMaliyetGrubu("");
-      setDebit("0");
-      setCredit("0");
-      setShowAccForm(false);
-      await refresh();
-      showToast("Hesap tanımı kaydedildi.");
-    } catch {
-      showToast("Hesap tanımı kaydedilirken bir hata oluştu.");
-    }
+  const openModal = (kind: VoucherKind) => {
+    setForm(createInitialForm(kind));
+    setModalOpen(true);
   };
 
-  const saveVoucher = async (e: React.FormEvent) => {
+  const handleSaveVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
+    const numericAmount = Number(form.tutar);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showToast("Lütfen geçerli bir tutar giriniz.");
+      return;
+    }
+
+    setSaving(true);
     try {
+      const mapping = buildAccountMapping(
+        form.fisTuru,
+        form.odemeCinsi,
+        form.counterparty.trim()
+      );
       const res = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...voucher,
-          fisNo: voucher.fisNo.trim() || nextVoucherNo(vouchers.map((v) => v.fisNo)),
-          toplamTutar: voucher.tutar + voucher.kdvTutari,
+          fisTuru: form.fisTuru,
+          fisNo: nextVoucherNo(vouchers.map((v) => v.fisNo)),
+          fisTarihi: form.fisTarihi || todayIso(),
+          ...mapping,
+          odemeCinsi: form.odemeCinsi,
+          tutar: numericAmount,
+          kdvTutari: 0,
+          toplamTutar: numericAmount,
+          aciklama: form.aciklama.trim(),
         }),
       });
       if (!res.ok) throw new Error("Fiş kaydedilemedi");
-      setVoucher({ ...EMPTY_VOUCHER, fisTuru: voucher.fisTuru });
+      setModalOpen(false);
+      setForm(createInitialForm("Tahsilat Fişi"));
       await refresh();
-      showToast(`${voucher.fisTuru} kaydedildi.`);
+      showToast(`${form.fisTuru} başarıyla kaydedildi.`);
     } catch {
-      showToast("Muhasebe fişi kaydedilirken bir hata oluştu.");
+      showToast("Finans hareketi kaydedilirken bir hata oluştu.");
+    } finally {
+      setSaving(false);
     }
   };
 
-  const deleteAccount = (id: number) => {
-    confirmDelete("Bu hesap planı kaydını silmek istediğinize emin misiniz?", async () => {
-      try {
-        const res = await fetch(`/api/gaspro/accounts?id=${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Hesap silinemedi");
-        await refresh();
-        showToast("Hesap kaydı silindi.");
-      } catch {
-        showToast("Hesap kaydı silinirken bir hata oluştu.");
+  const handleDeleteVoucher = (v: AccountVoucher) => {
+    confirmDelete(
+      `"${v.fisNo}" numaralı ${v.fisTuru} kaydını silmek istediğinize emin misiniz?`,
+      async () => {
+        try {
+          const res = await fetch(`/api/gaspro/accountVouchers?id=${v.id}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("Fiş silinemedi");
+          await refresh();
+          showToast("Finans hareketi silindi.");
+        } catch {
+          showToast("Finans hareketi silinirken bir hata oluştu.");
+        }
       }
-    });
+    );
   };
 
-  const deleteVoucher = (id: number) => {
-    confirmDelete("Bu muhasebe fişini silmek istediğinize emin misiniz?", async () => {
-      try {
-        const res = await fetch(`/api/gaspro/accountVouchers?id=${id}`, { method: "DELETE" });
-        if (!res.ok) throw new Error("Fiş silinemedi");
-        await refresh();
-        showToast("Muhasebe fişi silindi.");
-      } catch {
-        showToast("Muhasebe fişi silinirken bir hata oluştu.");
+  const handleDeleteAccount = (a: AccountItem) => {
+    confirmDelete(
+      `"${a.name}" (${a.code}) cari hesabını silmek istediğinize emin misiniz?`,
+      async () => {
+        try {
+          const res = await fetch(`/api/gaspro/accounts?id=${a.id}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("Hesap silinemedi");
+          await refresh();
+          showToast("Cari hesap silindi.");
+        } catch {
+          showToast("Cari hesap silinirken bir hata oluştu.");
+        }
       }
-    });
+    );
+  };
+
+  const handleExportVouchers = () => {
+    exportRowsToCsv(
+      `kasa-hareketleri-${todayIso()}`,
+      ["Tarih", "Fiş No", "Tür", "Müşteri / Firma", "Açıklama", "Ödeme Yöntemi", "Tutar (₺)"],
+      filteredVouchers.map((v) => [
+        formatDateTR(v.fisTarihi),
+        v.fisNo,
+        v.fisTuru,
+        v.musteriAdi || v.firmaAdi || "-",
+        v.aciklama || "-",
+        v.odemeCinsi || "-",
+        v.toplamTutar,
+      ])
+    );
+  };
+
+  const handleExportLedger = () => {
+    if (!ledgerAccount) return;
+    exportRowsToCsv(
+      `ekstre-${ledgerAccount.code}-${todayIso()}`,
+      ["Tarih", "Fiş No", "Tür", "Ödeme Yöntemi", "Açıklama", "Tutar (₺)"],
+      matchedLedgerVouchers.map((v) => [
+        formatDateTR(v.fisTarihi),
+        v.fisNo,
+        v.fisTuru,
+        v.odemeCinsi || "-",
+        v.aciklama || "-",
+        v.toplamTutar,
+      ])
+    );
   };
 
   return (
-    <div className="space-y-3">
-      <div className="rounded border border-slate-300 bg-white px-3 py-2">
-        <h1 className="text-sm font-bold text-[#1b3a5c]">Hesap Planı &amp; Muhasebe Fişleri</h1>
-        <p className="text-[11px] text-slate-500">
-          {accounts.length} cari hesap • {vouchers.length} muhasebe fişi
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("plan")}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === "plan" ? "bg-sky-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            Hesap Planı &amp; Mizan ({accounts.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("tahsilat");
-              setVoucher((v) => ({ ...v, fisTuru: "Tahsilat Fişi" }));
-            }}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === "tahsilat" ? "bg-sky-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            Tahsilat / Ödeme Fişi
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab("mahsup");
-              setVoucher((v) => ({ ...v, fisTuru: "Usta Hakedişi Tahakkuk Fişi" }));
-            }}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-              activeTab === "mahsup" ? "bg-sky-600 text-white shadow-xs" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-            }`}
-          >
-            Mahsup / Usta Hakedişi / Gider Fişi ({vouchers.length})
-          </button>
+    <div className="space-y-6">
+      {/* Header & Quick Actions */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-teal-100 border-l-4 border-l-teal-600 bg-gradient-to-r from-teal-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-emerald-600 text-white shadow-sm">
+            <Wallet className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Kasa &amp; Finans
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-600">
+              <strong className="text-teal-700">{vouchers.length}</strong> finans hareketi •{" "}
+              <strong className="text-teal-700">{accounts.length}</strong> cari hesap
+            </p>
+          </div>
         </div>
 
-        {activeTab === "plan" && (
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowAccForm((v) => !v)}
-            className="flex h-9 items-center gap-1 rounded bg-sky-600 px-3 text-xs font-medium text-white hover:bg-sky-700"
+            onClick={() => openModal("Tahsilat Fişi")}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
           >
-            <Plus className="h-3.5 w-3.5" /> {showAccForm ? "Formu Gizle" : "Yeni Hesap"}
+            <ArrowDownLeft className="h-4 w-4" />+ Tahsilat / Gelir
           </button>
+          <button
+            type="button"
+            onClick={() => openModal("Gider Fişi")}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-rose-700"
+          >
+            <ArrowUpRight className="h-4 w-4" />- Gider / Ödeme
+          </button>
+          <button
+            type="button"
+            onClick={() => openModal("Usta Hakedişi Ödemesi")}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#0f294a] px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-slate-800"
+          >
+            <Wrench className="h-4 w-4" />
+            Usta Hakedişi Öde
+          </button>
+        </div>
+      </div>
+
+      {/* 4 Finance Summary Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          title="Nakit Kasa"
+          value={formatCurrencyTR(summary.nakitKasa)}
+          subtitle="Güncel nakit mevcudu"
+          icon={<Wallet className="h-5 w-5 text-emerald-700" />}
+          iconBg="bg-emerald-100/80"
+          accentClass="border-emerald-200/70 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/45 to-white"
+          valueColor="text-slate-900"
+        />
+        <SummaryCard
+          title="Banka"
+          value={formatCurrencyTR(summary.banka)}
+          subtitle="Banka hesapları toplamı"
+          icon={<Landmark className="h-5 w-5 text-blue-700" />}
+          iconBg="bg-blue-100/80"
+          accentClass="border-blue-200/70 border-t-4 border-t-blue-500 bg-gradient-to-b from-blue-50/45 to-white"
+          valueColor="text-slate-900"
+        />
+        <SummaryCard
+          title="Müşteri Alacakları"
+          value={formatCurrencyTR(summary.musteriAlacak)}
+          subtitle="Açık müşteri bakiyeleri"
+          icon={<Users className="h-5 w-5 text-amber-700" />}
+          iconBg="bg-amber-100/80"
+          accentClass="border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white"
+          valueColor={summary.musteriAlacak > 0 ? "text-amber-700" : "text-slate-900"}
+        />
+        <SummaryCard
+          title="Usta / Firma Borçları"
+          value={formatCurrencyTR(summary.ustaFirmaBorc)}
+          subtitle="Ödenecek usta & tedarikçi"
+          icon={<Building2 className="h-5 w-5 text-rose-700" />}
+          iconBg="bg-rose-100/80"
+          accentClass="border-rose-200/70 border-t-4 border-t-rose-500 bg-gradient-to-b from-rose-50/45 to-white"
+          valueColor={summary.ustaFirmaBorc > 0 ? "text-rose-700" : "text-slate-900"}
+        />
+      </div>
+
+      {/* Main Content Card with 2 Tabs */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("hareketler")}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+                activeTab === "hareketler"
+                  ? "bg-teal-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700"
+              }`}
+            >
+              Kasa &amp; Hareketler ({vouchers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("hesaplar")}
+              className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+                activeTab === "hesaplar"
+                  ? "bg-teal-600 text-white shadow-xs"
+                  : "bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-700"
+              }`}
+            >
+              Açık Hesaplar &amp; Ekstre ({accounts.length})
+            </button>
+          </div>
+
+          {activeTab === "hareketler" && (
+            <button
+              type="button"
+              onClick={handleExportVouchers}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              Excel (CSV)
+            </button>
+          )}
+        </div>
+
+        {/* TAB 1: KASA & HAREKETLER */}
+        {activeTab === "hareketler" && (
+          <div>
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="relative flex-1 max-w-md">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={voucherQuery}
+                  onChange={(e) => {
+                    setVoucherQuery(e.target.value);
+                    setVoucherPage(1);
+                  }}
+                  placeholder="Müşteri, firma, fiş no veya açıklama ara..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "Tümü" },
+                  { id: "income", label: "Tahsilat / Gelir" },
+                  { id: "expense", label: "Gider / Ödeme" },
+                  { id: "usta", label: "Usta Hakedişi" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => {
+                      setVoucherTypeFilter(f.id as typeof voucherTypeFilter);
+                      setVoucherPage(1);
+                    }}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      voucherTypeFilter === f.id
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-100/90 text-left text-xs font-semibold text-slate-600">
+                    <th className="px-5 py-3 whitespace-nowrap">Tarih</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Tür</th>
+                    <th className="px-4 py-3">Müşteri / Firma &amp; Açıklama</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Ödeme Yöntemi</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">İşlem</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedVouchers.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-400">
+                        Seçili filtrelere uygun finans hareketi bulunamadı.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedVouchers.map((v) => {
+                      const income = isIncomeVoucher(v.fisTuru);
+                      const counterparty = v.musteriAdi || v.firmaAdi || v.borcluHesapAdi || "-";
+                      return (
+                        <tr key={v.id} className="transition-colors hover:bg-slate-50/80">
+                          <td className="px-5 py-3.5 whitespace-nowrap text-slate-700 font-medium">
+                            {formatDateTR(v.fisTarihi)}
+                            {v.fisNo && (
+                              <div className="text-xs font-mono text-slate-400">{v.fisNo}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                income
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-rose-200 bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {income ? (
+                                <ArrowDownLeft className="h-3 w-3" />
+                              ) : (
+                                <ArrowUpRight className="h-3 w-3" />
+                              )}
+                              {v.fisTuru}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <div className="font-semibold text-slate-900">{counterparty}</div>
+                            {(v.aciklama || v.satisNo) && (
+                              <div className="mt-0.5 text-xs text-slate-500">
+                                {v.satisNo ? `Satış #${v.satisNo}` : ""}
+                                {v.satisNo && v.aciklama ? " • " : ""}
+                                {v.aciklama || ""}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                              {v.odemeCinsi || "Peşin"}
+                            </span>
+                          </td>
+                          <td
+                            className={`px-4 py-3.5 text-right font-bold whitespace-nowrap ${
+                              income ? "text-emerald-700" : "text-rose-700"
+                            }`}
+                          >
+                            {income ? "+" : "-"}
+                            {formatCurrencyTR(v.toplamTutar || v.tutar || 0)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVoucher(v)}
+                              aria-label={`${v.fisNo} hareketini sil`}
+                              title="Sil"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredVouchers.length > PAGE_SIZE && (
+              <PaginationBar
+                total={filteredVouchers.length}
+                page={currentVoucherPage}
+                totalPages={voucherTotalPages}
+                onPrev={() => setVoucherPage((p) => Math.max(1, p - 1))}
+                onNext={() => setVoucherPage((p) => Math.min(voucherTotalPages, p + 1))}
+              />
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: AÇIK HESAPLAR & EKSTRE */}
+        {activeTab === "hesaplar" && (
+          <div>
+            <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 lg:flex-row lg:items-center lg:justify-between sm:px-6">
+              <div className="relative flex-1 max-w-md">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={accQuery}
+                  onChange={(e) => {
+                    setAccQuery(e.target.value);
+                    setAccPage(1);
+                  }}
+                  placeholder="Hesap adı veya kodu ara..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1">
+                  {["all", "Müşteri", "Firma/Usta", "Kasa", "Banka"].map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setAccTypeFilter(t);
+                        setAccPage(1);
+                      }}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        accTypeFilter === t
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {t === "all" ? "Tümü" : t}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={onlyWithBalance}
+                    onChange={(e) => {
+                      setOnlyWithBalance(e.target.checked);
+                      setAccPage(1);
+                    }}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                  />
+                  Yalnızca bakiyesi olanlar
+                </label>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-100/90 text-left text-xs font-semibold text-slate-600">
+                    <th className="px-5 py-3">Hesap Adı</th>
+                    <th className="px-4 py-3 whitespace-nowrap">Tip</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Borç</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Alacak</th>
+                    <th className="px-4 py-3 text-right whitespace-nowrap">Net Bakiye</th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">İşlemler</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {paginatedAccounts.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-12 text-center text-sm text-slate-400">
+                        Kriterlere uygun hesap bulunamadı.
+                      </td>
+                    </tr>
+                  ) : (
+                    paginatedAccounts.map((a) => {
+                      const bal = (a.debit || 0) - (a.credit || 0);
+                      return (
+                        <tr key={a.id} className="transition-colors hover:bg-slate-50/80">
+                          <td className="px-5 py-3.5">
+                            <button
+                              type="button"
+                              onClick={() => setLedgerAccount(a)}
+                              className="text-left font-semibold text-slate-900 hover:text-blue-600 hover:underline"
+                            >
+                              {a.name}
+                            </button>
+                            <div className="text-xs font-mono text-slate-400">{a.code}</div>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                              {a.type}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap text-slate-700">
+                            {formatCurrencyTR(a.debit || 0)}
+                          </td>
+                          <td className="px-4 py-3.5 text-right whitespace-nowrap text-slate-700">
+                            {formatCurrencyTR(a.credit || 0)}
+                          </td>
+                          <td
+                            className={`px-4 py-3.5 text-right font-bold whitespace-nowrap ${
+                              bal > 0
+                                ? "text-emerald-700"
+                                : bal < 0
+                                  ? "text-rose-700"
+                                  : "text-slate-500"
+                            }`}
+                          >
+                            {formatCurrencyTR(bal)}
+                          </td>
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setLedgerAccount(a)}
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                                Ekstre
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAccount(a)}
+                                aria-label={`${a.name} hesabını sil`}
+                                title="Sil"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {filteredAccounts.length > PAGE_SIZE && (
+              <PaginationBar
+                total={filteredAccounts.length}
+                page={currentAccPage}
+                totalPages={accTotalPages}
+                onPrev={() => setAccPage((p) => Math.max(1, p - 1))}
+                onNext={() => setAccPage((p) => Math.min(accTotalPages, p + 1))}
+              />
+            )}
+          </div>
         )}
       </div>
 
-      {/* TAB 1: HESAP PLANI */}
-      {activeTab === "plan" && (
-        <>
-          <div className="rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 flex flex-wrap gap-6">
-            <span>Toplam Borç: <strong>{totalDebit.toLocaleString("tr-TR")} ₺</strong></span>
-            <span>Toplam Alacak: <strong>{totalCredit.toLocaleString("tr-TR")} ₺</strong></span>
-            <span>Net Bakiye: <strong>{(totalDebit - totalCredit).toLocaleString("tr-TR")} ₺</strong></span>
-          </div>
+      {/* UNIFIED VOUCHER MODAL */}
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Yeni Finans İşlemi</h2>
+                <p className="text-xs text-slate-500">
+                  Tahsilat, gelir, gider veya usta hakediş ödemesi kaydedin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                aria-label="Modalı kapat"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
 
-          {showAccForm && (
-            <form onSubmit={saveAccount} className="rounded border border-sky-300 bg-white p-3 space-y-2.5 text-xs">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-6">
+            <form onSubmit={handleSaveVoucher} className="space-y-4 p-6">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  İşlem Türü
+                </label>
+                <select
+                  value={form.fisTuru}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      fisTuru: e.target.value as VoucherKind,
+                    }))
+                  }
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+                >
+                  <option value="Tahsilat Fişi">Tahsilat (Müşteriden Giriş)</option>
+                  <option value="Gelir Fişi">Diğer Gelir</option>
+                  <option value="Gider Fişi">Gider / Masraf</option>
+                  <option value="Ödeme Fişi">Firma / Tedarikçi Ödemesi</option>
+                  <option value="Usta Hakedişi Ödemesi">Usta Hakedişi Ödemesi</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  {isIncomeVoucher(form.fisTuru) ? "Müşteri / Kaynak" : "Usta / Firma / Kime"}
+                </label>
+                <input
+                  list="finance-counterparty-list"
+                  value={form.counterparty}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, counterparty: e.target.value }))
+                  }
+                  placeholder={
+                    isIncomeVoucher(form.fisTuru)
+                      ? "Müşteri adı seçin veya yazın..."
+                      : "Usta, firma veya gider kalemi yazın..."
+                  }
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+                />
+                <datalist id="finance-counterparty-list">
+                  {counterpartySuggestions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-0.5 block font-medium text-slate-600">Hesap Kodu *</label>
-                  <input
-                    required
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="120.01.005"
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="mb-0.5 block font-medium text-slate-600">Hesap Adı *</label>
-                  <input
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
-                  />
-                </div>
-                <div>
-                  <label className="mb-0.5 block font-medium text-slate-600">Tip</label>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Ödeme Yöntemi
+                  </label>
                   <select
-                    value={type}
-                    onChange={(e) => setType(e.target.value as typeof type)}
-                    className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
+                    value={form.odemeCinsi}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, odemeCinsi: e.target.value }))
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
                   >
-                    <option value="Kasa">Kasa</option>
-                    <option value="Banka">Banka</option>
-                    <option value="Müşteri">Müşteri</option>
-                    <option value="Firma/Usta">Firma/Usta</option>
-                    <option value="Gider">Gider</option>
-                    <option value="Gelir">Gelir</option>
+                    {paymentOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
                   </select>
                 </div>
+
                 <div>
-                  <label className="mb-0.5 block font-medium text-slate-600">Maliyet Grubu</label>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Tarih
+                  </label>
                   <input
-                    value={maliyetGrubu}
-                    onChange={(e) => setMaliyetGrubu(e.target.value)}
-                    className="h-9 w-full rounded border border-slate-300 px-2.5"
+                    type="date"
+                    required
+                    value={form.fisTarihi}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, fisTarihi: e.target.value }))
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <div>
-                    <label className="mb-0.5 block font-medium text-slate-600">Borç</label>
-                    <input
-                      type="number"
-                      value={debit}
-                      onChange={(e) => setDebit(e.target.value)}
-                      className="h-9 w-full rounded border border-slate-300 px-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block font-medium text-slate-600">Alacak</label>
-                    <input
-                      type="number"
-                      value={credit}
-                      onChange={(e) => setCredit(e.target.value)}
-                      className="h-9 w-full rounded border border-slate-300 px-2"
-                    />
-                  </div>
-                </div>
               </div>
-              <div className="flex justify-end gap-2">
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Tutar (₺) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="0.01"
+                  step="any"
+                  value={form.tutar}
+                  onChange={(e) => setForm((prev) => ({ ...prev, tutar: e.target.value }))}
+                  placeholder="0,00"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Açıklama
+                </label>
+                <input
+                  value={form.aciklama}
+                  onChange={(e) => setForm((prev) => ({ ...prev, aciklama: e.target.value }))}
+                  placeholder="Örn: Kombi montaj tahsilatı, ofis kira ödemesi..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowAccForm(false)}
-                  className="h-9 rounded border border-slate-300 px-3.5 hover:bg-slate-50"
+                  onClick={() => setModalOpen(false)}
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Vazgeç
                 </button>
                 <button
                   type="submit"
-                  className="h-9 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
+                  disabled={saving}
+                  className="h-10 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
                 >
-                  Kaydet
+                  {saving ? "Kaydediliyor..." : "Kaydet"}
                 </button>
               </div>
             </form>
-          )}
-
-          <div className="rounded border border-slate-300 bg-white overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
-              <thead className="bg-slate-100 text-slate-700">
-                <tr>
-                  {["Hesap Kodu", "Hesap Adı", "Tip", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)", "İşlemler"].map((h) => (
-                    <th key={h} className="border-b border-slate-200 px-2.5 py-2 text-left font-semibold whitespace-nowrap">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {paginatedAccounts.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="px-3 py-6 text-center text-slate-400">
-                      Henüz hesap planı kaydı bulunmamaktadır.
-                    </td>
-                  </tr>
-                ) : (
-                  paginatedAccounts.map((a) => {
-                    const bal = a.debit - a.credit;
-                    return (
-                      <tr key={a.id} className="hover:bg-sky-50/70">
-                        <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">{a.code}</td>
-                        <td
-                          onClick={() => setLedgerAccount(a)}
-                          className="cursor-pointer px-2.5 py-1.5 font-semibold text-sky-800 hover:underline"
-                          title="Cari Hesap Ekstresini (Dökümünü) Gör"
-                        >
-                          {a.name}
-                        </td>
-                        <td className="px-2.5 py-1.5 whitespace-nowrap">{a.type}</td>
-                        <td className="px-2.5 py-1.5 whitespace-nowrap">{a.debit.toLocaleString("tr-TR")}</td>
-                        <td className="px-2.5 py-1.5 whitespace-nowrap">{a.credit.toLocaleString("tr-TR")}</td>
-                        <td className={`px-2.5 py-1.5 font-bold whitespace-nowrap ${bal >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-                          {bal.toLocaleString("tr-TR")}
-                        </td>
-                        <td className="px-2.5 py-1.5 flex items-center gap-1 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setLedgerAccount(a)}
-                            aria-label={`${a.name} cari ekstresini görüntüle`}
-                            className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
-                          >
-                            <FileText className="h-3 w-3" /> Ekstre
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteAccount(a.id)}
-                            aria-label={`${a.name} hesabını sil`}
-                            title="Sil"
-                            className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-            {accounts.length > PAGE_SIZE && (
-              <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-                <span>
-                  Toplam {accounts.length} kayıt • Sayfa {currentAccPage} / {accTotalPages}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={currentAccPage <= 1}
-                    onClick={() => setAccPage((p) => Math.max(1, p - 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    Önceki
-                  </button>
-                  <button
-                    type="button"
-                    disabled={currentAccPage >= accTotalPages}
-                    onClick={() => setAccPage((p) => Math.min(accTotalPages, p + 1))}
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
-                  >
-                    Sonraki
-                  </button>
-                </div>
-              </div>
-            )}
           </div>
-        </>
-      )}
-
-      {/* TAB 2: TAHSİLAT / ÖDEME FİŞİ */}
-      {activeTab === "tahsilat" && (
-        <form onSubmit={saveVoucher} className="rounded border border-sky-300 bg-white p-3 space-y-2.5 text-xs">
-          <div className="font-bold text-[#1b3a5c]">Tahsilat / Ödeme Fişi</div>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
-            <HR label="Fiş Cinsi">
-              <select
-                value={voucher.fisTuru}
-                onChange={(e) => setVoucher({ ...voucher, fisTuru: e.target.value })}
-                className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-              >
-                <option>Tahsilat Fişi</option>
-                <option>Ödeme Fişi</option>
-                <option>Kredi Kartıyla Tahsilat Fişi</option>
-              </select>
-            </HR>
-            <HR label="Müşteri Adı Soyadı">
-              <input
-                value={voucher.musteriAdi}
-                onChange={(e) => setVoucher({ ...voucher, musteriAdi: e.target.value })}
-                className="h-9 w-full rounded border border-slate-300 px-2.5"
-              />
-            </HR>
-            <HR label="Fiş No / Tarihi">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={voucher.fisNo}
-                  onChange={(e) => setVoucher({ ...voucher, fisNo: e.target.value })}
-                  placeholder="Otomatik"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  type="date"
-                  value={voucher.fisTarihi}
-                  onChange={(e) => setVoucher({ ...voucher, fisTarihi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Firma Ünvanı">
-              <input
-                value={voucher.firmaAdi}
-                onChange={(e) => setVoucher({ ...voucher, firmaAdi: e.target.value })}
-                className="h-9 w-full rounded border border-slate-300 px-2.5"
-              />
-            </HR>
-            <HR label="Makbuz No / Satış No">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={voucher.makbuzNo}
-                  onChange={(e) => setVoucher({ ...voucher, makbuzNo: e.target.value })}
-                  placeholder="Makbuz No"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  value={voucher.satisNo}
-                  onChange={(e) => setVoucher({ ...voucher, satisNo: e.target.value })}
-                  placeholder="Satış No"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Ödeme Cinsi / Banka">
-              <div className="grid grid-cols-2 gap-1.5">
-                <select
-                  value={voucher.odemeCinsi}
-                  onChange={(e) => setVoucher({ ...voucher, odemeCinsi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-                >
-                  <option>Nakit</option>
-                  <option>Kredi Kartı</option>
-                  <option>Havale / EFT</option>
-                  <option>Çek</option>
-                  <option>Senet</option>
-                </select>
-                <input
-                  value={voucher.banka}
-                  onChange={(e) => setVoucher({ ...voucher, banka: e.target.value })}
-                  placeholder="Banka"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Senet Şubesi / Belge No">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={voucher.senetSubesi}
-                  onChange={(e) => setVoucher({ ...voucher, senetSubesi: e.target.value })}
-                  placeholder="Senet Şubesi"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  value={voucher.belgeNo}
-                  onChange={(e) => setVoucher({ ...voucher, belgeNo: e.target.value })}
-                  placeholder="Belge No"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Vade / Tutar (₺)">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  type="date"
-                  value={voucher.vade}
-                  onChange={(e) => setVoucher({ ...voucher, vade: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  required
-                  type="number"
-                  value={voucher.tutar}
-                  onChange={(e) => setVoucher({ ...voucher, tutar: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5 font-bold"
-                />
-              </div>
-            </HR>
-          </div>
-          <HR label="Açıklama">
-            <input
-              value={voucher.aciklama}
-              onChange={(e) => setVoucher({ ...voucher, aciklama: e.target.value })}
-              className="h-9 w-full rounded border border-slate-300 px-2.5"
-            />
-          </HR>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label className="flex items-center gap-1.5 font-medium">
-              <input
-                type="checkbox"
-                checked={voucher.bankayaVerilmesin}
-                onChange={(e) => setVoucher({ ...voucher, bankayaVerilmesin: e.target.checked })}
-              />
-              Bankaya Verilmesin
-            </label>
-            <button
-              type="submit"
-              className="flex h-9 items-center gap-1 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
-            >
-              <Save className="h-3.5 w-3.5" /> Fişi Kaydet
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* TAB 3: MAHSUP / USTA HAKEDİŞİ / GİDER FİŞİ */}
-      {activeTab === "mahsup" && (
-        <form onSubmit={saveVoucher} className="rounded border border-sky-300 bg-white p-3 space-y-2.5 text-xs">
-          <div className="font-bold text-[#1b3a5c]">Muhasebe / Tahakkuk / Gider Fişi</div>
-          <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2">
-            <HR label="Fiş Türü">
-              <select
-                value={voucher.fisTuru}
-                onChange={(e) => setVoucher({ ...voucher, fisTuru: e.target.value })}
-                className="h-9 w-full rounded border border-slate-300 bg-white px-2.5"
-              >
-                <option>Usta Hakedişi Tahakkuk Fişi</option>
-                <option>Firma Alacaklandırma Fişi</option>
-                <option>Gider Fişi</option>
-                <option>Transfer Fişi</option>
-                <option>Kasa-İş Avansı İşlemleri</option>
-                <option>Hesap (Mahsup) Fişi</option>
-              </select>
-            </HR>
-            <HR label="Fiş No / Tarih">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={voucher.fisNo}
-                  onChange={(e) => setVoucher({ ...voucher, fisNo: e.target.value })}
-                  placeholder="Otomatik"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  type="date"
-                  value={voucher.fisTarihi}
-                  onChange={(e) => setVoucher({ ...voucher, fisTarihi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Borçlu Hesap Kodu / Adı">
-              <div className="grid grid-cols-3 gap-1.5">
-                <input
-                  value={voucher.borcluHesapKodu}
-                  onChange={(e) => setVoucher({ ...voucher, borcluHesapKodu: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5 font-mono"
-                />
-                <input
-                  value={voucher.borcluHesapAdi}
-                  onChange={(e) => setVoucher({ ...voucher, borcluHesapAdi: e.target.value })}
-                  className="col-span-2 h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Alacaklı Hesap Kodu / Adı">
-              <div className="grid grid-cols-3 gap-1.5">
-                <input
-                  value={voucher.alacakliHesapKodu}
-                  onChange={(e) => setVoucher({ ...voucher, alacakliHesapKodu: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5 font-mono"
-                />
-                <input
-                  value={voucher.alacakliHesapAdi}
-                  onChange={(e) => setVoucher({ ...voucher, alacakliHesapAdi: e.target.value })}
-                  className="col-span-2 h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Makbuz / Belge No / Tarih">
-              <div className="grid grid-cols-3 gap-1.5">
-                <input
-                  value={voucher.makbuzNo}
-                  onChange={(e) => setVoucher({ ...voucher, makbuzNo: e.target.value })}
-                  placeholder="Makbuz"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  value={voucher.belgeNo}
-                  onChange={(e) => setVoucher({ ...voucher, belgeNo: e.target.value })}
-                  placeholder="Belge No"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  type="date"
-                  value={voucher.belgeTarihi}
-                  onChange={(e) => setVoucher({ ...voucher, belgeTarihi: e.target.value })}
-                  className="h-9 w-full rounded border border-slate-300 px-2"
-                />
-              </div>
-            </HR>
-            <HR label="Tutar / KDV Tutarı (₺)">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  required
-                  type="number"
-                  value={voucher.tutar}
-                  onChange={(e) => setVoucher({ ...voucher, tutar: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  type="number"
-                  value={voucher.kdvTutari}
-                  onChange={(e) => setVoucher({ ...voucher, kdvTutari: Number(e.target.value) })}
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Firma / Satış No">
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  value={voucher.firmaAdi}
-                  onChange={(e) => setVoucher({ ...voucher, firmaAdi: e.target.value })}
-                  placeholder="Firma / Usta"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-                <input
-                  value={voucher.satisNo}
-                  onChange={(e) => setVoucher({ ...voucher, satisNo: e.target.value })}
-                  placeholder="Satış No"
-                  className="h-9 w-full rounded border border-slate-300 px-2.5"
-                />
-              </div>
-            </HR>
-            <HR label="Açıklama">
-              <input
-                value={voucher.aciklama}
-                onChange={(e) => setVoucher({ ...voucher, aciklama: e.target.value })}
-                className="h-9 w-full rounded border border-slate-300 px-2.5"
-              />
-            </HR>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="font-bold text-sky-900">
-              Toplam Tutar: {(voucher.tutar + voucher.kdvTutari).toLocaleString("tr-TR")} ₺
-            </span>
-            <button
-              type="submit"
-              className="flex h-9 items-center gap-1 rounded bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-700"
-            >
-              <Save className="h-3.5 w-3.5" /> Fişi Kaydet
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Vouchers List when in tahsilat or mahsup tab */}
-      {activeTab !== "plan" && (
-        <div className="rounded border border-slate-300 bg-white overflow-x-auto">
-          <table className="w-full border-collapse text-xs">
-            <thead className="bg-slate-100 text-slate-700">
-              <tr>
-                {["Fiş No", "Tarih", "Fiş Türü", "Müşteri / Firma", "Satış No", "Ödeme", "Açıklama", "Toplam (₺)", "İşlemler"].map((h) => (
-                  <th key={h} className="border-b border-slate-200 px-2.5 py-2 text-left font-semibold whitespace-nowrap">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {paginatedVouchers.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="px-3 py-6 text-center text-slate-400">
-                    Henüz muhasebe fişi bulunmamaktadır.
-                  </td>
-                </tr>
-              ) : (
-                paginatedVouchers.map((v) => (
-                  <tr key={v.id} className="hover:bg-sky-50/70">
-                    <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">{v.fisNo}</td>
-                    <td className="px-2.5 py-1.5 whitespace-nowrap">{formatDateTR(v.fisTarihi)}</td>
-                    <td className="px-2.5 py-1.5 font-semibold text-sky-900 whitespace-nowrap">{v.fisTuru}</td>
-                    <td className="px-2.5 py-1.5">{v.musteriAdi || v.firmaAdi || "-"}</td>
-                    <td className="px-2.5 py-1.5 font-mono whitespace-nowrap">{v.satisNo || "-"}</td>
-                    <td className="px-2.5 py-1.5">{v.odemeCinsi || "-"}</td>
-                    <td className="px-2.5 py-1.5">{v.aciklama || "-"}</td>
-                    <td className="px-2.5 py-1.5 font-bold whitespace-nowrap">{v.toplamTutar.toLocaleString("tr-TR")}</td>
-                    <td className="px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => deleteVoucher(v.id)}
-                        aria-label={`${v.fisNo} fişini sil`}
-                        title="Sil"
-                        className="rounded p-1 text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          {vouchers.length > PAGE_SIZE && (
-            <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              <span>
-                Toplam {vouchers.length} kayıt • Sayfa {currentVoucherPage} / {voucherTotalPages}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={currentVoucherPage <= 1}
-                  onClick={() => setVoucherPage((p) => Math.max(1, p - 1))}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
-                >
-                  Önceki
-                </button>
-                <button
-                  type="button"
-                  disabled={currentVoucherPage >= voucherTotalPages}
-                  onClick={() => setVoucherPage((p) => Math.min(voucherTotalPages, p + 1))}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1 font-medium hover:bg-slate-100 disabled:opacity-50"
-                >
-                  Sonraki
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Cari Hesap Ekstresi / Dökümü Modal */}
+      {/* EKSTRE MODAL */}
       {ledgerAccount && (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cari-ekstre-baslik"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
           onClick={() => setLedgerAccount(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
         >
           <div
+            className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-sky-50 px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
-                <h2 id="cari-ekstre-baslik" className="text-base font-bold text-slate-900">
-                  Hesap Dökümü / Cari Ekstre — {ledgerAccount.code} {ledgerAccount.name}
+                <h2 className="text-lg font-bold text-slate-900">
+                  Cari Hesap Ekstresi — {ledgerAccount.name}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Borç: <strong>{ledgerAccount.debit.toLocaleString("tr-TR")} ₺</strong> • Alacak:{" "}
-                  <strong>{ledgerAccount.credit.toLocaleString("tr-TR")} ₺</strong> • Bakiye:{" "}
-                  <strong>{(ledgerAccount.debit - ledgerAccount.credit).toLocaleString("tr-TR")} ₺</strong>
+                  {ledgerAccount.code} • {ledgerAccount.type} • Net Bakiye:{" "}
+                  <strong className="text-slate-800">
+                    {formatCurrencyTR((ledgerAccount.debit || 0) - (ledgerAccount.credit || 0))}
+                  </strong>
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    exportRowsToCsv(
-                      `ekstre-${ledgerAccount.code}`,
-                      ["Fiş Tarihi", "Fiş No", "Fiş Türü", "Açıklama", "Tutar (₺)"],
-                      matchedLedgerVouchers.map((v) => [
-                        formatDateTR(v.fisTarihi),
-                        v.fisNo,
-                        v.fisTuru,
-                        v.aciklama || "",
-                        v.toplamTutar,
-                      ])
-                    );
-                    showToast("Cari ekstre Excel (CSV) olarak indirildi.");
-                  }}
-                  aria-label="Cari ekstreyi Excel olarak indir"
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  onClick={handleExportLedger}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
+                  Excel
                 </button>
                 <button
                   type="button"
                   onClick={() => setLedgerAccount(null)}
-                  aria-label="Ekstre penceresini kapat"
-                  className="rounded-lg p-1 text-slate-500 hover:bg-white"
+                  aria-label="Ekstreyi kapat"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto overflow-x-auto p-4">
+
+            <div className="overflow-y-auto p-6">
               {matchedLedgerVouchers.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500">
-                  Bu hesaba ait hareket bulunamadı.
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-sm text-slate-500">
+                  Bu hesaba ait kayıtlı fiş hareketi bulunmamaktadır.
                 </div>
               ) : (
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 font-semibold text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2 whitespace-nowrap">Fiş Tarihi</th>
-                      <th className="px-3 py-2 whitespace-nowrap">Fiş No</th>
-                      <th className="px-3 py-2 whitespace-nowrap">Fiş Türü</th>
-                      <th className="px-3 py-2">Açıklama</th>
-                      <th className="px-3 py-2 text-right whitespace-nowrap">Tutar (₺)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {matchedLedgerVouchers.map((v) => (
-                      <tr key={v.id} className="hover:bg-sky-50/40">
-                        <td className="px-3 py-2 whitespace-nowrap">{formatDateTR(v.fisTarihi)}</td>
-                        <td className="px-3 py-2 font-mono whitespace-nowrap">{v.fisNo}</td>
-                        <td className="px-3 py-2 font-semibold text-sky-800 whitespace-nowrap">{v.fisTuru}</td>
-                        <td className="px-3 py-2 text-slate-600">{v.aciklama || v.musteriAdi || v.firmaAdi || "-"}</td>
-                        <td className="px-3 py-2 text-right font-bold whitespace-nowrap">
-                          {v.toplamTutar.toLocaleString("tr-TR")}
-                        </td>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-500">
+                        <th className="px-4 py-2.5">Tarih</th>
+                        <th className="px-4 py-2.5">Fiş No</th>
+                        <th className="px-4 py-2.5">Tür</th>
+                        <th className="px-4 py-2.5">Ödeme</th>
+                        <th className="px-4 py-2.5">Açıklama</th>
+                        <th className="px-4 py-2.5 text-right">Tutar</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {matchedLedgerVouchers.map((v) => {
+                        const income = isIncomeVoucher(v.fisTuru);
+                        return (
+                          <tr key={v.id} className="hover:bg-slate-50/70">
+                            <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">
+                              {formatDateTR(v.fisTarihi)}
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                              {v.fisNo}
+                            </td>
+                            <td className="px-4 py-2.5 whitespace-nowrap">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                  income
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : "bg-rose-50 text-rose-700"
+                                }`}
+                              >
+                                {v.fisTuru}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                              {v.odemeCinsi || "-"}
+                            </td>
+                            <td className="px-4 py-2.5 text-slate-700">{v.aciklama || "-"}</td>
+                            <td
+                              className={`px-4 py-2.5 text-right font-bold whitespace-nowrap ${
+                                income ? "text-emerald-700" : "text-rose-700"
+                              }`}
+                            >
+                              {formatCurrencyTR(v.toplamTutar || v.tutar || 0)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </div>
@@ -906,18 +1118,92 @@ function HesaplarContent() {
   );
 }
 
-function HR({ label, children }: { label: string; children: React.ReactNode }) {
+function SummaryCard({
+  title,
+  value,
+  subtitle,
+  icon,
+  iconBg,
+  accentClass,
+  valueColor,
+}: {
+  title: string;
+  value: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  iconBg: string;
+  accentClass?: string;
+  valueColor: string;
+}) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-1 sm:gap-2">
-      <label className="sm:col-span-4 sm:text-right font-medium text-slate-600">{label}</label>
-      <div className="sm:col-span-8">{children}</div>
+    <div
+      className={`rounded-2xl border p-5 shadow-xs ${
+        accentClass || "border-slate-200/80 bg-white"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-600">{title}</p>
+          <p className={`mt-2 text-2xl font-bold tracking-tight ${valueColor}`}>{value}</p>
+          <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
+        </div>
+        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
+          {icon}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PaginationBar({
+  total,
+  page,
+  totalPages,
+  onPrev,
+  onNext,
+}: {
+  total: number;
+  page: number;
+  totalPages: number;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between border-t border-slate-200/80 bg-slate-50/70 px-5 py-3 text-sm text-slate-600 sm:px-6">
+      <span>
+        Toplam <strong>{total}</strong> kayıt • Sayfa {page} / {totalPages}
+      </span>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={onPrev}
+          className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+        >
+          Önceki
+        </button>
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={onNext}
+          className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+        >
+          Sonraki
+        </button>
+      </div>
     </div>
   );
 }
 
 export default function HesaplarPage() {
   return (
-    <Suspense fallback={<div className="p-4 text-xs text-slate-500">Yükleniyor...</div>}>
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+          Kasa ve finans verileri yükleniyor...
+        </div>
+      }
+    >
       <HesaplarContent />
     </Suspense>
   );
