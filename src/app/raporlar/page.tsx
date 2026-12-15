@@ -119,17 +119,6 @@ const REPORTS: ReportMeta[] = [
   { key: "musteri", title: "Müşteri Raporu", subtitle: "Müşteri kartları, satış adetleri ve ciro", icon: Users, accent: "from-cyan-500 to-sky-600" },
 ];
 
-const TONE_CARD: Record<Tone, string> = {
-  sky: "bg-sky-50 text-sky-700 border-sky-100",
-  emerald: "bg-emerald-50 text-emerald-700 border-emerald-100",
-  rose: "bg-rose-50 text-rose-700 border-rose-100",
-  amber: "bg-amber-50 text-amber-700 border-amber-100",
-  violet: "bg-violet-50 text-violet-700 border-violet-100",
-  slate: "bg-slate-50 text-slate-700 border-slate-200",
-  indigo: "bg-indigo-50 text-indigo-700 border-indigo-100",
-  pink: "bg-pink-50 text-pink-700 border-pink-100",
-};
-
 const TONE_BADGE: Record<Tone, string> = {
   sky: "bg-sky-100 text-sky-800",
   emerald: "bg-emerald-100 text-emerald-800",
@@ -874,15 +863,6 @@ function ReportView({ meta }: { meta: ReportMeta }) {
         <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">Veri bulunamadı.</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {report.summary.map((s) => (
-              <div key={s.label} className={`rounded-2xl border p-4 shadow-xs ${TONE_CARD[s.tone]}`}>
-                <div className="text-xs font-medium opacity-80">{s.label}</div>
-                <div className="mt-1 truncate text-lg font-bold">{s.value}</div>
-              </div>
-            ))}
-          </div>
-
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
             <table className="w-full table-auto text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
