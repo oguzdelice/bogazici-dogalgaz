@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
 
 export default function KataloglarRedirectPage() {
-  redirect("/ayarlar");
+  redirect("/ayarlar?sekme=tanimlar");
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDown,
@@ -21,7 +21,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useGasPro } from "@/components/GasProContext";
+import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import {
   getStepsForSaleCode,
   STANDARD_STEP_LIBRARY,
@@ -198,7 +198,7 @@ function PasswordTab() {
 }
 
 function UsersTab({ currentUserId }: { currentUserId: number }) {
-  const { showToast } = useGasPro();
+  const { registerHandlers, showToast } = useGasPro();
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState("");
@@ -341,6 +341,25 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
       setResetBusy(false);
     }
   };
+
+  useEffect(() => {
+    registerHandlers({
+      onExportCsv: () => {
+        exportRowsToCsv(
+          "sistem-kullanicilari",
+          ["Kullanıcı Adı", "Ad Soyad", "Rol", "Durum"],
+          users.map((u) => [
+            u.username,
+            u.fullName,
+            u.role === "ADMIN" ? "Yönetici" : "Kullanıcı",
+            u.active ? "Aktif" : "Pasif",
+          ])
+        );
+        showToast("Kullanıcı listesi CSV olarak indirildi.");
+      },
+    });
+    return () => registerHandlers({});
+  }, [registerHandlers, users, showToast]);
 
   return (
     <div className="space-y-6 p-6">
@@ -557,7 +576,7 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
 }
 
 function CatalogsTab() {
-  const { data, refresh, showToast, confirmDelete } = useGasPro();
+  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const [selectedKey, setSelectedKey] = useState<CoreCatalogKey>("satis_kodlari");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -640,6 +659,20 @@ function CatalogsTab() {
       }
     );
   };
+
+  useEffect(() => {
+    registerHandlers({
+      onExportCsv: () => {
+        exportRowsToCsv(
+          `katalog-${selectedKey}`,
+          ["Tanım", "Açıklama"],
+          items.map((it) => [it.name, it.description || ""])
+        );
+        showToast(`"${activeCatalogMeta.label}" listesi CSV olarak indirildi.`);
+      },
+    });
+    return () => registerHandlers({});
+  }, [registerHandlers, selectedKey, items, activeCatalogMeta.label, showToast]);
 
   return (
     <div className="space-y-6 p-6">
@@ -752,7 +785,7 @@ function CatalogsTab() {
 }
 
 function JobCodesWorkflowTab() {
-  const { data, refresh, showToast, confirmDelete } = useGasPro();
+  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const allCatalogs = useMemo(() => data?.catalogs || [], [data?.catalogs]);
 
   const jobCodes = useMemo(() => {
@@ -961,6 +994,25 @@ function JobCodesWorkflowTab() {
       }
     );
   };
+
+  useEffect(() => {
+    registerHandlers({
+      onExportCsv: () => {
+        exportRowsToCsv(
+          "satis-kodlari-is-adimlari",
+          ["İş Kodu", "İş Adı", "Adım Sayısı", "İş Adımları"],
+          jobCodes.map((jc) => [
+            jc.code,
+            jc.title,
+            jc.steps.length,
+            jc.steps.map((s) => s.label).join(" -> "),
+          ])
+        );
+        showToast("İş kodları ve adımları CSV olarak indirildi.");
+      },
+    });
+    return () => registerHandlers({});
+  }, [registerHandlers, jobCodes, showToast]);
 
   return (
     <div className="space-y-6 p-5 sm:p-6">
@@ -1190,37 +1242,38 @@ function JobCodesWorkflowTab() {
   );
 }
 
-export default function AyarlarPage() {
+type AyarlarTab = "is-kodlari" | "sifre" | "kullanicilar" | "tanimlar";
+
+function isAyarlarTab(val: string | null): val is AyarlarTab {
+  return val === "is-kodlari" || val === "kullanicilar" || val === "tanimlar" || val === "sifre";
+}
+
+function AyarlarContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { currentUser } = useGasPro();
   const isAdmin = currentUser?.role === "ADMIN";
   const tabParam = searchParams.get("sekme") || searchParams.get("tab");
-  const initialTab =
-    tabParam === "is-kodlari" ||
-    tabParam === "kullanicilar" ||
-    tabParam === "tanimlar" ||
-    tabParam === "sifre"
-      ? tabParam
-      : "sifre";
-  const [activeTab, setActiveTab] = useState<
-    "is-kodlari" | "sifre" | "kullanicilar" | "tanimlar"
-  >(initialTab);
+  const [manualTab, setManualTab] = useState<AyarlarTab | null>(() =>
+    isAyarlarTab(tabParam) ? tabParam : null
+  );
 
-  const effectiveTab = (() => {
-    const resolved =
-      tabParam === "is-kodlari" ||
-      tabParam === "kullanicilar" ||
-      tabParam === "tanimlar" ||
-      tabParam === "sifre"
-        ? tabParam
-        : activeTab;
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
+  if (prevTabParam !== tabParam) {
+    setPrevTabParam(tabParam);
+    setManualTab(isAyarlarTab(tabParam) ? tabParam : null);
+  }
+
+  const effectiveTab: AyarlarTab = (() => {
+    const resolved: AyarlarTab = isAyarlarTab(tabParam)
+      ? tabParam
+      : manualTab ?? (isAdmin ? "kullanicilar" : "sifre");
     return resolved === "kullanicilar" && !isAdmin ? "sifre" : resolved;
   })();
 
-  const selectTab = (t: "is-kodlari" | "sifre" | "kullanicilar" | "tanimlar") => {
-    setActiveTab(t);
-    router.replace(`/ayarlar?tab=${t}`);
+  const selectTab = (t: AyarlarTab) => {
+    setManualTab(t);
+    router.replace(`/ayarlar?sekme=${t}`, { scroll: false });
   };
 
   return (
@@ -1306,5 +1359,13 @@ export default function AyarlarPage() {
         {effectiveTab === "tanimlar" && <CatalogsTab />}
       </div>
     </div>
+  );
+}
+
+export default function AyarlarPage() {
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Ayarlar yükleniyor...</div>}>
+      <AyarlarContent />
+    </Suspense>
   );
 }

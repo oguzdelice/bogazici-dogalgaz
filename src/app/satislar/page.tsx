@@ -22,10 +22,16 @@ type DrawerState =
   | { mode: "edit"; saleId: number; sessionKey: number }
   | null;
 
-function closedFilterFromUrl(kapaliParam: string | null, durumParam: string | null): string {
+function closedFilterFromUrl(
+  kapaliParam: string | null,
+  durumParam: string | null,
+  hasCustomerFilter = false
+): string {
   if (kapaliParam !== null) return kapaliParam;
   if (durumParam === "tamam" || durumParam === "kapali") return "1";
   if (durumParam === "tumu" || durumParam === "all") return "all";
+  if (durumParam === "aktif") return "0";
+  if (hasCustomerFilter) return "all";
   return "0";
 }
 
@@ -39,60 +45,104 @@ function SatislarContent() {
   const kodParam = searchParams.get("kod") || "";
   const araParam = searchParams.get("ara") || "";
   const yeniParam = searchParams.get("yeni");
+  const idParam = searchParams.get("id");
   const customerIdParam = searchParams.get("customerId");
 
   const parsedCustomerId =
     customerIdParam && Number.isFinite(Number(customerIdParam))
       ? Number(customerIdParam)
       : null;
+  const parsedSaleId =
+    idParam && Number.isFinite(Number(idParam)) ? Number(idParam) : null;
+  const urlCustomerFilterId = yeniParam === "1" ? null : parsedCustomerId;
 
   const { data, refresh, registerHandlers, showToast, confirmDelete } =
     useGasPro();
 
   const [stageFilter, setStageFilter] = useState(agacParam || "all");
   const [closedFilter, setClosedFilter] = useState(() =>
-    closedFilterFromUrl(kapaliParam, durumParam)
+    closedFilterFromUrl(kapaliParam, durumParam, urlCustomerFilterId !== null)
+  );
+  const [customerFilterId, setCustomerFilterId] = useState<number | null>(
+    urlCustomerFilterId
   );
   const [search, setSearch] = useState(araParam);
   const [page, setPage] = useState(1);
-  const [drawer, setDrawer] = useState<DrawerState>(() =>
-    yeniParam === "1"
-      ? { mode: "new", customerId: parsedCustomerId, sessionKey: 1 }
-      : null
-  );
+  const [drawer, setDrawer] = useState<DrawerState>(() => {
+    if (yeniParam === "1") {
+      return { mode: "new", customerId: parsedCustomerId, sessionKey: 1 };
+    }
+    if (parsedSaleId !== null) {
+      return { mode: "edit", saleId: parsedSaleId, sessionKey: 1 };
+    }
+    return null;
+  });
 
-  // Sync sidebar URL filters (?agac=, ?durum=aktif|tamam, ?kapali=, ?ara=) during render (no setState-in-effect)
-  const filterKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${durumParam ?? ""}|${araParam}`;
+  // Sync sidebar & report URL filters (?agac=, ?durum=aktif|tamam, ?kapali=, ?ara=, ?customerId=) during render
+  const filterKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${durumParam ?? ""}|${araParam}|${urlCustomerFilterId ?? ""}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
     setStageFilter(agacParam || "all");
-    setClosedFilter(closedFilterFromUrl(kapaliParam, durumParam));
+    setClosedFilter(
+      closedFilterFromUrl(kapaliParam, durumParam, urlCustomerFilterId !== null)
+    );
+    setCustomerFilterId(urlCustomerFilterId);
     setSearch(araParam);
     setPage(1);
   }
 
-  // ?yeni=1 opens the new sale drawer
-  const yeniKey = `${yeniParam ?? ""}|${customerIdParam ?? ""}`;
-  const [prevYeniKey, setPrevYeniKey] = useState(yeniKey);
-  if (prevYeniKey !== yeniKey) {
-    setPrevYeniKey(yeniKey);
+  // ?yeni=1 opens the new sale drawer; ?id=<saleId> opens that sale's edit drawer
+  const drawerUrlKey = `${yeniParam ?? ""}|${yeniParam === "1" ? customerIdParam ?? "" : ""}|${idParam ?? ""}`;
+  const [prevDrawerUrlKey, setPrevDrawerUrlKey] = useState(drawerUrlKey);
+  if (prevDrawerUrlKey !== drawerUrlKey) {
+    setPrevDrawerUrlKey(drawerUrlKey);
     if (yeniParam === "1") {
       setDrawer((prev) => ({
         mode: "new",
         customerId: parsedCustomerId,
         sessionKey: (prev?.sessionKey || 0) + 1,
       }));
+    } else if (parsedSaleId !== null) {
+      setDrawer((prev) => ({
+        mode: "edit",
+        saleId: parsedSaleId,
+        sessionKey: (prev?.sessionKey || 0) + 1,
+      }));
     }
   }
 
-  // Close drawer and drop one-shot ?yeni / ?customerId so the sidebar link works again
+  // Close drawer and drop one-shot drawer params so sidebar / jump links work again
   const closeDrawer = useCallback(() => {
     setDrawer(null);
-    if (searchParams.has("yeni") || searchParams.has("customerId")) {
+    const isNewFromUrl = searchParams.get("yeni") === "1";
+    if (searchParams.has("yeni") || searchParams.has("id") || isNewFromUrl) {
       const next = new URLSearchParams(searchParams.toString());
       next.delete("yeni");
+      next.delete("id");
+      if (isNewFromUrl) {
+        next.delete("customerId");
+      }
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [searchParams, router, pathname]);
+
+  const clearCustomerFilter = useCallback(() => {
+    setCustomerFilterId(null);
+    setPage(1);
+    if (searchParams.has("customerId")) {
+      const next = new URLSearchParams(searchParams.toString());
       next.delete("customerId");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [searchParams, router, pathname]);
+
+  const clearKodFilter = useCallback(() => {
+    if (searchParams.has("kod")) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("kod");
       const qs = next.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     }
@@ -103,11 +153,22 @@ function SatislarContent() {
   // Base scope by Aktif / Kapanmış / Tümü (used for live stage pill counts)
   const scopedByStatus = useMemo(() => {
     return sales.filter((s) => {
-      if (closedFilter === "0" && s.closed) return false;
+      if (closedFilter === "0" && (s.closed || s.iptal)) return false;
       if (closedFilter === "1" && !s.closed) return false;
+      if (customerFilterId !== null && s.customerId !== customerFilterId) {
+        return false;
+      }
       return true;
     });
-  }, [sales, closedFilter]);
+  }, [sales, closedFilter, customerFilterId]);
+
+  const activeCustomerFilterName = useMemo(() => {
+    if (customerFilterId === null) return null;
+    const cust = (data?.customers || []).find((c) => c.id === customerFilterId);
+    if (cust?.fullName) return cust.fullName;
+    const fromSale = sales.find((s) => s.customerId === customerFilterId);
+    return fromSale?.customerName || `#${customerFilterId}`;
+  }, [customerFilterId, data?.customers, sales]);
 
   const getEffectiveStage = (s: Sale): { code: number; label: string; allDone: boolean } => {
     const stList = s.steps || [];
@@ -148,24 +209,50 @@ function SatislarContent() {
   const visibleStagePills = useMemo(() => {
     const pills = [...ACTIVE_SALE_STAGES];
     const seen = new Set(pills.map((p) => p.stageKey));
+    const extraMeta = new Map<number, { label: string; dept: string }>();
     for (const std of STANDARD_STEP_LIBRARY) {
-      if (
-        !seen.has(std.stageKey) &&
-        ((stageCounts[std.stageKey] || 0) > 0 || String(std.stageKey) === stageFilter)
-      ) {
-        seen.add(std.stageKey);
+      if (!seen.has(std.stageKey)) {
+        extraMeta.set(std.stageKey, { label: std.label, dept: std.dept });
+      }
+    }
+    for (const c of data?.catalogs || []) {
+      if (c.catalogKey === "is_kodu_adimlari" && c.active !== false && c.description) {
+        try {
+          const arr = JSON.parse(c.description) as Array<{
+            stageKey: number;
+            label: string;
+            dept?: string;
+          }>;
+          if (Array.isArray(arr)) {
+            for (const st of arr) {
+              if (st.stageKey && st.label && !seen.has(st.stageKey) && !extraMeta.has(st.stageKey)) {
+                extraMeta.set(st.stageKey, {
+                  label: st.label,
+                  dept: st.dept || "Operasyon",
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore malformed custom step JSON
+        }
+      }
+    }
+    for (const [stageKey, meta] of extraMeta.entries()) {
+      if ((stageCounts[stageKey] || 0) > 0 || String(stageKey) === stageFilter) {
+        seen.add(stageKey);
         pills.push({
-          stageKey: std.stageKey,
-          label: std.label.replace(/\s*Tarihi$/i, ""),
-          fullLabel: std.label,
-          dept: std.dept,
+          stageKey,
+          label: meta.label.replace(/\s*Tarihi$/i, ""),
+          fullLabel: meta.label,
+          dept: meta.dept,
           badgeClass: "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100",
           pillActiveClass: "border-indigo-600 bg-indigo-600 text-white shadow-xs",
         });
       }
     }
     return pills;
-  }, [stageCounts, stageFilter]);
+  }, [stageCounts, stageFilter, data?.catalogs]);
 
   const activeJobCodeMeta = useMemo(() => {
     if (!kodParam) return null;
@@ -592,30 +679,61 @@ function SatislarContent() {
 
         {/* Status Segmented Control + Instant Search */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
-            {(
-              [
-                { value: "0", label: "Aktif" },
-                { value: "1", label: "Kapanmış" },
-                { value: "all", label: "Tümü" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  setClosedFilter(opt.value);
-                  setPage(1);
-                }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                  closedFilter === opt.value
-                    ? "bg-white text-[#0f294a] shadow-xs"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+              {(
+                [
+                  { value: "0", label: "Aktif" },
+                  { value: "1", label: "Kapanmış" },
+                  { value: "all", label: "Tümü" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setClosedFilter(opt.value);
+                    setPage(1);
+                  }}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                    closedFilter === opt.value
+                      ? "bg-white text-[#0f294a] shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {activeCustomerFilterName && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+                Müşteri: {activeCustomerFilterName}
+                <button
+                  type="button"
+                  onClick={clearCustomerFilter}
+                  aria-label="Müşteri filtresini kaldır"
+                  className="rounded-full p-0.5 text-blue-600 hover:bg-blue-100 hover:text-blue-900"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            )}
+
+            {kodParam && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
+                İş Kodu: {kodParam}
+                {activeJobCodeMeta?.title ? ` — ${activeJobCodeMeta.title}` : ""}
+                <button
+                  type="button"
+                  onClick={clearKodFilter}
+                  aria-label="İş kodu filtresini kaldır"
+                  className="rounded-full p-0.5 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-900"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            )}
           </div>
 
           <div className="relative w-full sm:w-80">

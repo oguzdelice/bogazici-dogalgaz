@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -141,7 +141,7 @@ const TONE_BADGE: Record<Tone, string> = {
   pink: "bg-pink-100 text-pink-800",
 };
 
-const saleHref = (saleNo: string) => `/satislar?ara=${encodeURIComponent(saleNo)}`;
+const saleHref = (saleNo: string) => `/satislar?durum=tumu&ara=${encodeURIComponent(saleNo)}`;
 const customerHref = (id: number) => `/musteriler?id=${id}`;
 const companyHref = (id: number) => `/firmalar?id=${id}`;
 
@@ -179,7 +179,7 @@ function buildReport(
     }
     if (firma) {
       const id = companyIdByName.get(norm(firma));
-      return { v: firma, href: id ? companyHref(id) : undefined };
+      return { v: firma, href: id ? companyHref(id) : `/firmalar?ara=${encodeURIComponent(firma)}` };
     }
     return { v: "-" };
   };
@@ -518,7 +518,7 @@ function buildReport(
           { v: tl(c.paid), align: "right" },
           { v: c.cari === undefined ? "-" : tl(c.cari), align: "right" },
           { v: tl(c.kalan), align: "right", bold: true, badge: c.kalan > 50000 ? "rose" : undefined },
-          { v: "Satışları Gör", href: c.id ? `/satislar?customerId=${c.id}` : `/satislar?ara=${encodeURIComponent(c.name)}` },
+          { v: "Satışları Gör", href: `/satislar?durum=tumu&ara=${encodeURIComponent(c.name)}` },
         ]),
       };
     }
@@ -548,7 +548,7 @@ function buildReport(
           const comp = data.companies.find((c) => norm(c.unvan) === norm(a.name) || (c.kod && c.kod === a.code));
           return [
             { v: a.code },
-            { v: a.name, href: comp ? companyHref(comp.id) : "/firmalar", bold: true },
+            { v: a.name, href: comp ? companyHref(comp.id) : `/firmalar?ara=${encodeURIComponent(a.name)}`, bold: true },
             { v: comp?.cepTel || comp?.telefon || "-" },
             { v: tl(a.debit), align: "right" },
             { v: tl(a.credit), align: "right" },
@@ -643,7 +643,7 @@ function buildReport(
             { v: c.neighborhood || "-" },
             { v: c.source || "-" },
             { v: formatDateTR(c.createdAt) },
-            x?.count ? { v: x.count, href: `/satislar?customerId=${c.id}`, align: "right" } : { v: 0, align: "right" },
+            x?.count ? { v: x.count, href: `/satislar?durum=tumu&ara=${encodeURIComponent(c.fullName)}`, align: "right" } : { v: 0, align: "right" },
             { v: tl(x?.total || 0), align: "right" },
             { v: tl(rem), align: "right", bold: rem > 0, badge: rem > 0 ? "rose" : undefined },
           ];
@@ -674,6 +674,11 @@ function CellView({ cell }: { cell: Cell }) {
 }
 
 function ReportsIndex() {
+  const { registerHandlers } = useGasPro();
+  useEffect(() => {
+    registerHandlers({});
+  }, [registerHandlers]);
+
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-linear-to-r from-indigo-600 via-sky-600 to-cyan-500 p-6 text-white shadow-md">
@@ -709,7 +714,7 @@ function ReportsIndex() {
 }
 
 function ReportView({ meta }: { meta: ReportMeta }) {
-  const { data, loading, showToast } = useGasPro();
+  const { data, loading, registerHandlers, showToast } = useGasPro();
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [search, setSearch] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -742,7 +747,7 @@ function ReportView({ meta }: { meta: ReportMeta }) {
     setEndDate(today);
   };
 
-  const handleExport = () => {
+  const handleExport = useCallback(() => {
     if (!report) return;
     exportRowsToCsv(
       `${meta.key}-raporu-${today}`,
@@ -750,7 +755,12 @@ function ReportView({ meta }: { meta: ReportMeta }) {
       report.rows.map((r) => r.map((c) => c.v))
     );
     showToast(`${report.rows.length} satır Excel/CSV olarak indirildi.`);
-  };
+  }, [report, meta.key, today, showToast]);
+
+  useEffect(() => {
+    registerHandlers({ onExportCsv: handleExport });
+    return () => registerHandlers({});
+  }, [registerHandlers, handleExport]);
 
   const Icon = meta.icon;
 

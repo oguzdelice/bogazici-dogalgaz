@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { SALE_STAGES } from "@/lib/gaspro-menus";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import type { AccountVoucher, Sale } from "@/types/gaspro";
 
 const RECENT_ACTIVE_SALES_LIMIT = 12;
 
@@ -69,9 +70,35 @@ function formatDateTr(val?: string): string {
   return `${match[3]}.${match[2]}.${match[1]}`;
 }
 
+function getEffectiveStageCode(s: Sale): number | null {
+  if (s.stageName === "Tamamlandı") return null;
+  const stList = s.steps || [];
+  if (stList.length > 0) {
+    const firstIncomplete = stList.find((row) => !row.tamamlandi);
+    return firstIncomplete ? firstIncomplete.id : null;
+  }
+  return s.stageCode;
+}
+
+function classifyVoucherKind(fisTuru?: string): "income" | "debit" | "expense" {
+  const lower = (fisTuru || "").toLocaleLowerCase("tr-TR");
+  if (lower.includes("borçlandır") || lower.includes("borclandir") || lower.includes("ciro")) {
+    return "debit";
+  }
+  if (
+    lower.includes("tahsilat") ||
+    lower.includes("gelir") ||
+    lower.includes("çek girişi") ||
+    lower.includes("senet girişi")
+  ) {
+    return "income";
+  }
+  return "expense";
+}
+
 export default function DashboardPage() {
   const router = useRouter();
-  const { data, counts, currentUser, loading, registerHandlers, showToast } = useGasPro();
+  const { data, currentUser, loading, registerHandlers, showToast } = useGasPro();
 
   useEffect(() => {
     registerHandlers({
@@ -108,12 +135,20 @@ export default function DashboardPage() {
   }
 
   const activeSales = data.sales
-    .filter((s) => !s.closed)
+    .filter((s) => !s.closed && !s.iptal)
     .sort((a, b) => {
       const dateCmp = (b.saleDate || "").localeCompare(a.saleDate || "");
       return dateCmp !== 0 ? dateCmp : b.id - a.id;
     });
   const displayedActiveSales = activeSales.slice(0, RECENT_ACTIVE_SALES_LIMIT);
+
+  const liveStageCounts: Record<number, number> = {};
+  for (const s of activeSales) {
+    const code = getEffectiveStageCode(s);
+    if (code !== null) {
+      liveStageCounts[code] = (liveStageCounts[code] || 0) + 1;
+    }
+  }
 
   const kasaTotal = data.accounts
     .filter((a) => a.type === "Kasa")
@@ -129,7 +164,27 @@ export default function DashboardPage() {
     .reduce((sum, a) => sum + Math.max(0, a.credit - a.debit), 0);
   const cashBalance = kasaTotal + bankaTotal;
   const criticalStocks = data.stocks.filter((s) => s.quantity <= s.criticalQty).length;
-  const recentVouchers = (data.accountVouchers || []).slice(0, 5);
+  const recentVouchers = [...(data.accountVouchers || [])]
+    .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id)
+    .slice(0, 5);
+
+  const resolveVoucherHref = (v: AccountVoucher): string => {
+    const mNorm = (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR");
+    if (mNorm) {
+      const cust = data.customers.find(
+        (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === mNorm
+      );
+      if (cust) return `/musteriler?id=${cust.id}`;
+    }
+    const fNorm = (v.firmaAdi || "").trim().toLocaleLowerCase("tr-TR");
+    if (fNorm) {
+      const comp = data.companies.find(
+        (co) => (co.unvan || "").trim().toLocaleLowerCase("tr-TR") === fNorm
+      );
+      if (comp) return `/firmalar?id=${comp.id}`;
+    }
+    return "/hesaplar";
+  };
 
   const displayName = currentUser?.fullName || currentUser?.username || "Yönetici";
 
@@ -177,7 +232,7 @@ export default function DashboardPage() {
           title="Aktif İşler"
           value={String(activeSales.length)}
           sub="Devam eden proje ve satış"
-          href="/satislar?kapali=0"
+          href="/satislar?durum=aktif"
           icon={<Briefcase className="h-6 w-6 text-white" />}
           accent="blue"
         />
@@ -185,7 +240,7 @@ export default function DashboardPage() {
           title="Kasa & Banka"
           value={`${cashBalance.toLocaleString("tr-TR")} ₺`}
           sub="Güncel nakit ve banka toplamı"
-          href="/hesaplar"
+          href="/kasa"
           icon={<Wallet className="h-6 w-6 text-white" />}
           accent="emerald"
         />
@@ -193,7 +248,7 @@ export default function DashboardPage() {
           title="Müşteri Alacakları"
           value={`${musteriAlacak.toLocaleString("tr-TR")} ₺`}
           sub="Açık müşteri bakiyeleri"
-          href="/hesaplar"
+          href="/raporlar?tur=musteri-acik"
           icon={<CreditCard className="h-6 w-6 text-white" />}
           accent="amber"
         />
@@ -229,7 +284,7 @@ export default function DashboardPage() {
             </h2>
           </div>
           <Link
-            href="/satislar?kapali=0"
+            href="/satislar?durum=aktif"
             className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200/80 hover:bg-blue-50 transition-colors"
           >
             Tüm işleri gör <ArrowRight className="h-3.5 w-3.5" />
@@ -238,7 +293,7 @@ export default function DashboardPage() {
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           {SALE_STAGES.map((stage, idx) => {
-            const count = counts.sales?.[stage.stageKey] ?? 0;
+            const count = liveStageCounts[stage.stageKey] ?? 0;
             const accent = STAGE_ACCENTS[idx % STAGE_ACCENTS.length];
             return (
               <Link
@@ -307,7 +362,7 @@ export default function DashboardPage() {
                 Excel
               </button>
               <Link
-                href="/satislar?kapali=0"
+                href="/satislar?durum=aktif"
                 className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
               >
                 Tümünü Gör <ArrowRight className="h-3.5 w-3.5" />
@@ -336,7 +391,7 @@ export default function DashboardPage() {
                 ) : (
                   displayedActiveSales.map((s) => {
                     const kalan = Math.max(0, s.totalAmount - s.paidAmount);
-                    const targetHref = `/satislar?ara=${encodeURIComponent(s.saleNo)}`;
+                    const targetHref = `/satislar?id=${s.id}&ara=${encodeURIComponent(s.saleNo)}`;
                     return (
                       <tr
                         key={s.id}
@@ -394,7 +449,7 @@ export default function DashboardPage() {
                 <strong>{activeSales.length}</strong> kayıt).
               </span>
               <Link
-                href="/satislar?kapali=0"
+                href="/satislar?durum=aktif"
                 className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
               >
                 Tümünü Gör <ArrowRight className="h-3.5 w-3.5" />
@@ -416,42 +471,62 @@ export default function DashboardPage() {
               <FinanceRow
                 label="Nakit Kasa"
                 value={kasaTotal}
+                href="/kasa"
                 color="text-emerald-700"
-                rowBg="bg-emerald-50/80 border-emerald-200/70"
+                rowBg="bg-emerald-50/80 border-emerald-200/70 hover:border-emerald-300 hover:bg-emerald-100/60"
               />
               <FinanceRow
                 label="Banka Hesapları"
                 value={bankaTotal}
+                href="/kasa"
                 color="text-sky-700"
-                rowBg="bg-sky-50/80 border-sky-200/70"
+                rowBg="bg-sky-50/80 border-sky-200/70 hover:border-sky-300 hover:bg-sky-100/60"
               />
               <FinanceRow
                 label="Müşteri Alacakları"
                 value={musteriAlacak}
+                href="/raporlar?tur=musteri-acik"
                 color="text-indigo-700"
-                rowBg="bg-indigo-50/80 border-indigo-200/70"
+                rowBg="bg-indigo-50/80 border-indigo-200/70 hover:border-indigo-300 hover:bg-indigo-100/60"
               />
               <FinanceRow
                 label="Tedarikçi / Usta Borçları"
                 value={tedarikciBorc}
+                href="/raporlar?tur=firma-acik"
                 color="text-rose-700"
-                rowBg="bg-rose-50/80 border-rose-200/70"
+                rowBg="bg-rose-50/80 border-rose-200/70 hover:border-rose-300 hover:bg-rose-100/60"
               />
             </div>
-            <Link
-              href="/hesaplar"
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-100/80 transition-colors"
-            >
-              Kasa &amp; Finans Detayı <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href="/kasa"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100/80 transition-colors"
+              >
+                Kasa &amp; Banka <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link
+                href="/hesaplar"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 transition-colors"
+              >
+                Ön Muhasebe <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 bg-white p-5 sm:p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">Son Finans Hareketleri</h2>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70">
-                <TrendingUp className="h-4 w-4" />
-              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/hesaplar"
+                  className="text-xs font-semibold text-emerald-700 hover:underline"
+                >
+                  Tümünü Gör →
+                </Link>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
+              </div>
             </div>
             {recentVouchers.length === 0 ? (
               <div className="py-6 text-center text-sm text-slate-500">
@@ -459,21 +534,37 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {recentVouchers.map((v) => (
-                  <div key={v.id} className="flex items-center justify-between py-2.5 text-sm">
-                    <div className="min-w-0 pr-3">
-                      <div className="truncate font-semibold text-slate-800">
-                        {v.musteriAdi || v.firmaAdi || v.fisTuru}
+                {recentVouchers.map((v) => {
+                  const kind = classifyVoucherKind(v.fisTuru);
+                  const amt = v.toplamTutar || v.tutar || 0;
+                  const amtColor =
+                    kind === "income"
+                      ? "text-emerald-700"
+                      : kind === "debit"
+                        ? "text-amber-700"
+                        : "text-rose-700";
+                  const prefix = kind === "income" ? "+" : kind === "expense" ? "-" : "";
+                  return (
+                    <Link
+                      key={v.id}
+                      href={resolveVoucherHref(v)}
+                      className="-mx-2 flex items-center justify-between rounded-xl px-2 py-2.5 text-sm transition-colors hover:bg-slate-50"
+                    >
+                      <div className="min-w-0 pr-3">
+                        <div className="truncate font-semibold text-slate-800">
+                          {v.musteriAdi || v.firmaAdi || v.fisTuru}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {v.fisTuru} • {formatDateTr(v.fisTarihi)}
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-500">
-                        {v.fisTuru} • {formatDateTr(v.fisTarihi)}
+                      <div className={`shrink-0 font-bold whitespace-nowrap ${amtColor}`}>
+                        {prefix}
+                        {amt.toLocaleString("tr-TR")} ₺
                       </div>
-                    </div>
-                    <div className="shrink-0 font-bold text-emerald-700 whitespace-nowrap">
-                      {v.toplamTutar.toLocaleString("tr-TR")} ₺
-                    </div>
-                  </div>
-                ))}
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -546,20 +637,25 @@ function KpiCard({
 function FinanceRow({
   label,
   value,
+  href,
   color,
   rowBg,
 }: {
   label: string;
   value: number;
+  href: string;
   color: string;
   rowBg: string;
 }) {
   return (
-    <div className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${rowBg}`}>
+    <Link
+      href={href}
+      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors ${rowBg}`}
+    >
       <span className="font-medium text-slate-700">{label}</span>
       <span className={`font-bold whitespace-nowrap ${color}`}>
         {value.toLocaleString("tr-TR")} ₺
       </span>
-    </div>
+    </Link>
   );
 }

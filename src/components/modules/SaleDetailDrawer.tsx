@@ -1843,7 +1843,9 @@ export function SaleDetailDrawer({
               </span>
               <span>
                 SİDAŞ:{" "}
-                <strong className="text-white">{completedStepsCount}/6</strong>
+                <strong className="text-white">
+                  {completedStepsCount}/{steps.length}
+                </strong>
               </span>
             </div>
           </div>
@@ -1890,7 +1892,7 @@ export function SaleDetailDrawer({
               },
               {
                 id: "adimlar",
-                label: `4. Satış Adımları (${completedStepsCount}/6)`,
+                label: `4. Satış Adımları (${completedStepsCount}/${steps.length})`,
                 icon: ClipboardList,
               },
               {
@@ -3276,7 +3278,9 @@ export function SaleDetailDrawer({
 
               <div className="space-y-2.5">
                 {steps.map((st, idx) => {
-                  const stageMeta = ACTIVE_SALE_STAGES[idx];
+                  const stageMeta = ACTIVE_SALE_STAGES.find(
+                    (s) => s.stageKey === st.id
+                  );
                   const isCurrentStage =
                     !allStepsCompleted && stageCode === st.id;
                   return (

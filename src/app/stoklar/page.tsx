@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -140,14 +140,18 @@ function nextStockCode(codes: string[]): string {
 
 function StoklarContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const tabParam = searchParams.get("sekme") || searchParams.get("tab");
+  const araParam = searchParams.get("ara") || "";
+  const yeniParam = searchParams.get("yeni");
 
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
   const allVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
 
   const [activeTab, setActiveTab] = useState<MainTab>(() => resolveTabParam(tabParam));
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(araParam);
   const [alertFilter, setAlertFilter] = useState<StockAlertFilter>("all");
   const [stockPage, setStockPage] = useState(1);
   const [voucherPage, setVoucherPage] = useState(1);
@@ -160,7 +164,7 @@ function StoklarContent() {
   const [reportPage, setReportPage] = useState(1);
 
   // Unified Modal state (Product Create/Edit OR Stock Entry/Exit)
-  const [modalOpen, setModalOpen] = useState(tabParam === "fis");
+  const [modalOpen, setModalOpen] = useState(tabParam === "fis" || yeniParam === "1");
   const [modalMode, setModalMode] = useState<ModalMode>(tabParam === "fis" ? "movement" : "product");
   const [saving, setSaving] = useState(false);
   const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT);
@@ -188,6 +192,58 @@ function StoklarContent() {
     }
   }
 
+  // Sync URL ?yeni=1 (Yeni Stok Kartı) during render
+  const [prevYeniParam, setPrevYeniParam] = useState(yeniParam);
+  if (prevYeniParam !== yeniParam) {
+    setPrevYeniParam(yeniParam);
+    if (yeniParam === "1") {
+      setProductForm({ ...EMPTY_PRODUCT, code: nextStockCode(stocks.map((s) => s.code)) });
+      setModalMode("product");
+      setModalOpen(true);
+    }
+  }
+
+  // Sync URL ?ara= (raporlardan gelen stok kodu araması) during render
+  const [prevAraParam, setPrevAraParam] = useState(araParam);
+  if (prevAraParam !== araParam) {
+    setPrevAraParam(araParam);
+    setSearch(araParam);
+    setStockPage(1);
+    if (araParam) setActiveTab("kartlar");
+  }
+
+  const selectMainTab = useCallback(
+    (nextTab: MainTab) => {
+      setActiveTab(nextTab);
+      const sp = new URLSearchParams(searchParams.toString());
+      sp.delete("tab");
+      sp.delete("yeni");
+      if (nextTab === "kartlar") {
+        sp.delete("sekme");
+      } else if (nextTab === "rapor") {
+        sp.set("sekme", "hareket");
+      } else {
+        sp.set("sekme", "fisler");
+      }
+      const qs = sp.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [searchParams, router, pathname]
+  );
+
+  const closeMainModal = useCallback(() => {
+    setModalOpen(false);
+    const curSekme = searchParams.get("sekme") || searchParams.get("tab");
+    if (curSekme === "fis" || searchParams.has("yeni")) {
+      const sp = new URLSearchParams(searchParams.toString());
+      sp.delete("yeni");
+      sp.delete("tab");
+      if (curSekme === "fis") sp.set("sekme", "fisler");
+      const qs = sp.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [searchParams, router, pathname]);
+
   // Close open modals on Escape key
   useEffect(() => {
     if (!modalOpen && !detailVoucher) return;
@@ -196,13 +252,13 @@ function StoklarContent() {
         if (detailVoucher) {
           setDetailVoucher(null);
         } else if (modalOpen) {
-          setModalOpen(false);
+          closeMainModal();
         }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [modalOpen, detailVoucher]);
+  }, [modalOpen, detailVoucher, closeMainModal]);
 
   // Summary metrics (Top 3 KPI Cards & Alert Banner)
   const summary = useMemo(() => {
@@ -522,7 +578,7 @@ function StoklarContent() {
       if (!res.ok) throw new Error("Ürün kaydedilemedi");
 
       await refresh();
-      setModalOpen(false);
+      closeMainModal();
       showToast(isEdit ? "Stok kartı güncellendi." : "Yeni stok kartı tanımlandı.");
     } catch {
       showToast("Ürün kaydedilirken bir hata oluştu.");
@@ -613,7 +669,7 @@ function StoklarContent() {
       if (!stockRes.ok) throw new Error("Stok miktarı güncellenemedi");
 
       await refresh();
-      setModalOpen(false);
+      closeMainModal();
       if (!isEntry && nextQty <= 0) {
         showToast(`Dikkat: ${selectedMovementStock.name} stoğu tükendi!`);
       } else if (!isEntry && nextQty <= (selectedMovementStock.criticalQty || 0)) {
@@ -752,7 +808,7 @@ function StoklarContent() {
     });
     return () => registerHandlers({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, filteredStocks.length, filteredReportRows.length, vouchers.length, stocks.length]);
+  }, [activeTab, filteredStocks, filteredReportRows, vouchers, stocks.length]);
 
   const inputCls =
     "h-10 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-colors";
@@ -864,7 +920,7 @@ function StoklarContent() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("kartlar");
+                  selectMainTab("kartlar");
                   setAlertFilter((prev) =>
                     prev === "out_of_stock" ? "all" : "out_of_stock"
                   );
@@ -883,7 +939,7 @@ function StoklarContent() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab("kartlar");
+                  selectMainTab("kartlar");
                   setAlertFilter((prev) => (prev === "critical" ? "all" : "critical"));
                   setStockPage(1);
                 }}
@@ -929,7 +985,7 @@ function StoklarContent() {
         <button
           type="button"
           onClick={() => {
-            setActiveTab("kartlar");
+            selectMainTab("kartlar");
             setAlertFilter((v) => (v === "low_all" ? "all" : "low_all"));
             setStockPage(1);
           }}
@@ -980,7 +1036,7 @@ function StoklarContent() {
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveTab("kartlar")}
+              onClick={() => selectMainTab("kartlar")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "kartlar"
                   ? "bg-[#0f294a] text-white shadow-xs"
@@ -992,7 +1048,7 @@ function StoklarContent() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("rapor")}
+              onClick={() => selectMainTab("rapor")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "rapor"
                   ? "bg-[#0f294a] text-white shadow-xs"
@@ -1004,7 +1060,7 @@ function StoklarContent() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("fisler")}
+              onClick={() => selectMainTab("fisler")}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "fisler"
                   ? "bg-[#0f294a] text-white shadow-xs"
@@ -1623,7 +1679,7 @@ function StoklarContent() {
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
-          onClick={() => setModalOpen(false)}
+          onClick={closeMainModal}
         >
           <div
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
@@ -1648,7 +1704,7 @@ function StoklarContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={closeMainModal}
                 aria-label="Kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
               >
@@ -1821,7 +1877,7 @@ function StoklarContent() {
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeMainModal}
                     className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
                     Vazgeç
@@ -2025,7 +2081,7 @@ function StoklarContent() {
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
+                    onClick={closeMainModal}
                     className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                   >
                     Vazgeç

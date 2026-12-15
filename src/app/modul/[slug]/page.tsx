@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { redirect, useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -317,7 +317,7 @@ interface FormState {
 }
 
 function ModuleView({ cfg }: { cfg: ModuleConfig }) {
-  const { data, loading, refresh, showToast, confirmDelete } = useGasPro();
+  const { data, loading, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -380,7 +380,20 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
     }
   };
 
-  const openNew = () => setForm({ id: null, values: defaultValuesFor(cfg, today) });
+  const openNew = useCallback(
+    () => setForm({ id: null, values: defaultValuesFor(cfg, today) }),
+    [cfg, today]
+  );
+
+  const selectStatusFilter = (next: "tum" | "aktif" | "kapali") => {
+    setStatusFilter(next);
+    const sp = new URLSearchParams(searchParams.toString());
+    if (next === "tum") sp.delete("durum");
+    else sp.set("durum", next);
+    sp.delete("yeni");
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   const handleSubmit = async (values: Record<string, string>) => {
     if (!form) return;
@@ -425,7 +438,7 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
     });
   };
 
-  const exportCsv = () => {
+  const exportCsv = useCallback(() => {
     const headers = [...tableFields.map((f) => f.label), "Durum"];
     const rows = filtered.map((r) => [
       ...tableFields.map((f) => {
@@ -436,19 +449,25 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
     ]);
     exportRowsToCsv(`${cfg.slug}-${today}`, headers, rows);
     showToast(`${rows.length} kayıt CSV olarak indirildi.`);
-  };
+  }, [tableFields, filtered, cfg.status.activeLabel, cfg.status.closedLabel, cfg.slug, today, showToast]);
+
+  useEffect(() => {
+    registerHandlers({ onNew: openNew, onExportCsv: exportCsv });
+    return () => registerHandlers({});
+  }, [registerHandlers, openNew, exportCsv]);
 
   const renderCell = (f: FieldDef, r: ModRecord): React.ReactNode => {
     const val = r.values[f.key] || "";
     if (!val) return "-";
     if (f.type === "company") {
       const id = companyIdByName.get(norm(val));
-      return id ? (
-        <Link href={`/firmalar?id=${id}`} className="font-semibold text-indigo-700 hover:underline">
+      return (
+        <Link
+          href={id ? `/firmalar?id=${id}` : `/firmalar?ara=${encodeURIComponent(val)}`}
+          className="font-semibold text-indigo-700 hover:underline"
+        >
           {val}
         </Link>
-      ) : (
-        val
       );
     }
     if (f.type === "date") {
@@ -530,7 +549,7 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
             <button
               key={k}
               type="button"
-              onClick={() => setStatusFilter(k)}
+              onClick={() => selectStatusFilter(k)}
               className={`rounded-lg px-3 py-1 text-xs font-semibold ${
                 statusFilter === k ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
               }`}

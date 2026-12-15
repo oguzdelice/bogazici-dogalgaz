@@ -1,8 +1,8 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Briefcase,
   ChevronDown,
@@ -18,7 +18,13 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import { formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
+import { MoneyInput } from "@/components/MoneyInput";
+import {
+  formatMoneyTR,
+  formatPhoneTR,
+  formatTcKimlik,
+  parseMoneyTR,
+} from "@/lib/input-format";
 import type { AccountItem, Customer, CustomerAddress, Sale } from "@/types/gaspro";
 
 type DetailTab = "satislar" | "cari" | "adresler";
@@ -95,32 +101,6 @@ const EMPTY_FORM: CustomerFormState = {
 
 const PAYMENT_METHODS = ["Peşin", "Senet"] as const;
 
-function parseTurkishNumber(raw: string | number): number {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
-  const cleaned = raw.replace(/[₺\s]/g, "").replace(/TL$/i, "").trim();
-  if (!cleaned) return NaN;
-  const hasDot = cleaned.includes(".");
-  const hasComma = cleaned.includes(",");
-  let normalized = cleaned;
-  if (hasDot && hasComma) {
-    if (cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")) {
-      normalized = cleaned.replace(/\./g, "").replace(",", ".");
-    } else {
-      normalized = cleaned.replace(/,/g, "");
-    }
-  } else if (hasComma) {
-    const parts = cleaned.split(",");
-    normalized = parts.length > 2 ? cleaned.replace(/,/g, "") : cleaned.replace(",", ".");
-  } else if (hasDot) {
-    const parts = cleaned.split(".");
-    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) {
-      normalized = cleaned.replace(/\./g, "");
-    }
-  }
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : NaN;
-}
-
 function formatDateTR(val?: string): string {
   if (!val) return "-";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(val.trim());
@@ -163,12 +143,18 @@ function customerToForm(c: Customer): CustomerFormState {
 
 function MusterilerContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const yeniParam = searchParams.get("yeni");
   const idParam = searchParams.get("id");
+  const araParam = searchParams.get("ara") || "";
+  const parsedIdParam =
+    idParam && Number.isFinite(Number(idParam)) ? Number(idParam) : null;
 
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const customers = useMemo(() => data?.customers || [], [data?.customers]);
   const allSales = useMemo(() => data?.sales || [], [data?.sales]);
+  const allCompanies = useMemo(() => data?.companies || [], [data?.companies]);
   const allAccounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const allAccountVouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
 
@@ -176,10 +162,11 @@ function MusterilerContent() {
   const [form, setForm] = useState<CustomerFormState>(EMPTY_FORM);
   const [showExtra, setShowExtra] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>("satislar");
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(araParam);
   const [page, setPage] = useState(1);
   const [isNewMode, setIsNewMode] = useState(yeniParam === "1");
   const [autoSelected, setAutoSelected] = useState(false);
+  const [pendingId, setPendingId] = useState<number | null>(parsedIdParam);
   const [saving, setSaving] = useState(false);
 
   // Quick Collection ("Tahsilat Al") Modal state
@@ -198,18 +185,30 @@ function MusterilerContent() {
   const [addressSaving, setAddressSaving] = useState(false);
   const [addressForm, setAddressForm] = useState<AddressFormState>(EMPTY_ADDRESS_FORM);
 
+  const stripOneShotUrlParams = useCallback(() => {
+    if (!searchParams.has("yeni") && !searchParams.has("id")) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("yeni");
+    next.delete("id");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [searchParams, router, pathname]);
+
   const selectCustomer = (c: Customer) => {
     setSelectedId(c.id);
+    setPendingId(null);
     setIsNewMode(false);
     setAutoSelected(true);
     setForm(customerToForm(c));
     setShowExtra(Boolean(c.vergiDairesi || c.vergiNo || c.notes));
     setShowAddressForm(false);
     setAddressForm(EMPTY_ADDRESS_FORM);
+    stripOneShotUrlParams();
   };
 
   const startNewCustomer = () => {
     setSelectedId(null);
+    setPendingId(null);
     setIsNewMode(true);
     setAutoSelected(true);
     setForm(EMPTY_FORM);
@@ -218,35 +217,46 @@ function MusterilerContent() {
     setAddressForm(EMPTY_ADDRESS_FORM);
   };
 
-  // Sync URL query params without setState-in-effect
+  // Sync URL query params (?yeni=1, ?id=, ?ara=) during render without setState-in-effect
+  const [prevAra, setPrevAra] = useState(araParam);
+  if (prevAra !== araParam) {
+    setPrevAra(araParam);
+    setFilter(araParam);
+    setPage(1);
+  }
+
   const urlKey = `${yeniParam ?? ""}|${idParam ?? ""}`;
   const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
   if (prevUrlKey !== urlKey) {
     setPrevUrlKey(urlKey);
     if (yeniParam === "1") {
       setSelectedId(null);
+      setPendingId(null);
       setIsNewMode(true);
       setAutoSelected(true);
       setForm(EMPTY_FORM);
       setShowExtra(false);
-    } else if (idParam && customers.length > 0) {
-      const found = customers.find((c) => c.id === Number(idParam));
-      if (found) {
-        setSelectedId(found.id);
-        setIsNewMode(false);
-        setAutoSelected(true);
-        setForm(customerToForm(found));
-        setShowExtra(Boolean(found.vergiDairesi || found.vergiNo || found.notes));
-      }
-    } else if (!idParam) {
+    } else if (parsedIdParam !== null) {
+      setPendingId(parsedIdParam);
+      setIsNewMode(false);
+    } else {
+      setPendingId(null);
       setIsNewMode(false);
     }
   }
 
-  if (!autoSelected && !isNewMode && customers.length > 0) {
-    const target = idParam
-      ? customers.find((c) => c.id === Number(idParam)) || customers[0]
-      : customers[0];
+  if (pendingId !== null && customers.length > 0) {
+    const found = customers.find((c) => c.id === pendingId);
+    setPendingId(null);
+    if (found) {
+      setSelectedId(found.id);
+      setIsNewMode(false);
+      setAutoSelected(true);
+      setForm(customerToForm(found));
+      setShowExtra(Boolean(found.vergiDairesi || found.vergiNo || found.notes));
+    }
+  } else if (!autoSelected && !isNewMode && customers.length > 0) {
+    const target = customers[0];
     setAutoSelected(true);
     setSelectedId(target.id);
     setForm(customerToForm(target));
@@ -564,6 +574,7 @@ function MusterilerContent() {
         setAutoSelected(true);
         setForm(customerToForm(json.item));
       }
+      stripOneShotUrlParams();
       showToast(
         selectedId
           ? "Müşteri bilgileri güncellendi."
@@ -610,7 +621,7 @@ function MusterilerContent() {
       : customerTotals.remaining;
 
     setCollectionForm({
-      tutar: suggestedAmount > 0 ? Math.round(suggestedAmount).toLocaleString("tr-TR") : "",
+      tutar: suggestedAmount > 0 ? formatMoneyTR(suggestedAmount) : "",
       odemeCinsi: "Peşin",
       satisId: defaultSale ? String(defaultSale.id) : "",
       fisTarihi: new Date().toISOString().slice(0, 10),
@@ -624,7 +635,7 @@ function MusterilerContent() {
   const submitCollection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer) return;
-    const amount = parseTurkishNumber(collectionForm.tutar);
+    const amount = parseMoneyTR(collectionForm.tutar);
     if (!Number.isFinite(amount) || amount <= 0) {
       showToast("Lütfen geçerli bir tahsilat tutarı girin.");
       return;
@@ -1198,11 +1209,18 @@ function MusterilerContent() {
                           <tbody className="divide-y divide-slate-100">
                             {customerSales.map((s) => {
                               const remaining = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+                              const ustaNorm = (s.ustasi || "").trim().toLocaleLowerCase("tr-TR");
+                              const matchedUsta = ustaNorm
+                                ? allCompanies.find(
+                                    (co) =>
+                                      (co.unvan || "").trim().toLocaleLowerCase("tr-TR") === ustaNorm
+                                  )
+                                : undefined;
                               return (
                                 <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
                                   <td className="py-3 pr-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
                                     <Link
-                                      href={`/satislar?ara=${encodeURIComponent(s.saleNo)}`}
+                                      href={`/satislar?id=${s.id}&ara=${encodeURIComponent(s.saleNo)}`}
                                       className="text-blue-600 hover:underline"
                                     >
                                       {s.saleNo}
@@ -1213,7 +1231,19 @@ function MusterilerContent() {
                                       {s.satisIsAdi || s.saleCode}
                                     </div>
                                     {s.ustasi && (
-                                      <div className="text-xs text-slate-400">Usta: {s.ustasi}</div>
+                                      <div className="text-xs text-slate-400">
+                                        Usta:{" "}
+                                        {matchedUsta ? (
+                                          <Link
+                                            href={`/firmalar?id=${matchedUsta.id}`}
+                                            className="font-medium text-violet-700 hover:underline"
+                                          >
+                                            {s.ustasi}
+                                          </Link>
+                                        ) : (
+                                          s.ustasi
+                                        )}
+                                      </div>
                                     )}
                                   </td>
                                   <td className="py-3 pr-4 text-slate-600 whitespace-nowrap">
@@ -1342,7 +1372,15 @@ function MusterilerContent() {
                                     {v.odemeCinsi || "-"}
                                   </td>
                                   <td className="py-2.5 pr-4 text-slate-700">
-                                    {v.aciklama || v.satisNo || "-"}
+                                    {v.aciklama || "-"}
+                                    {v.satisNo && (
+                                      <Link
+                                        href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
+                                        className="ml-2 inline-flex rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                                      >
+                                        {v.satisNo}
+                                      </Link>
+                                    )}
                                   </td>
                                   <td
                                     className={`py-2.5 text-right font-semibold whitespace-nowrap ${
@@ -1424,12 +1462,18 @@ function MusterilerContent() {
                               Telefon
                             </label>
                             <input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={14}
                               value={addressForm.telefon}
                               onChange={(e) =>
-                                setAddressForm({ ...addressForm, telefon: e.target.value })
+                                setAddressForm({
+                                  ...addressForm,
+                                  telefon: formatPhoneTR(e.target.value),
+                                })
                               }
-                              placeholder="05XX XXX XX XX"
-                              className={inputCls}
+                              placeholder="0533 123 45 56"
+                              className={`${inputCls} font-mono`}
                             />
                           </div>
 
@@ -1646,22 +1690,19 @@ function MusterilerContent() {
                 <label className="mb-1.5 block text-xs font-semibold text-slate-600">
                   Tahsilat Tutarı (₺) <span className="text-rose-500">*</span>
                 </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
+                <MoneyInput
                   required
                   value={collectionForm.tutar}
-                  onChange={(e) =>
-                    setCollectionForm({ ...collectionForm, tutar: e.target.value })
+                  onValueChange={(formatted) =>
+                    setCollectionForm({ ...collectionForm, tutar: formatted })
                   }
                   placeholder="Örn: 8.000"
                   className={inputCls}
                 />
                 {collectionForm.tutar.trim() &&
-                  Number.isFinite(parseTurkishNumber(collectionForm.tutar)) &&
-                  parseTurkishNumber(collectionForm.tutar) > 0 && (
+                  parseMoneyTR(collectionForm.tutar) > 0 && (
                     <p className="mt-1 text-xs font-medium text-emerald-700">
-                      Tahsilat: {formatMoney(parseTurkishNumber(collectionForm.tutar))}
+                      Tahsilat: {formatMoney(parseMoneyTR(collectionForm.tutar))}
                     </p>
                   )}
               </div>

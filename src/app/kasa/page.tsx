@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -39,16 +40,40 @@ function isCashOutflow(v: AccountVoucher): boolean {
   return t.includes("ödeme") || t.includes("odeme") || t.includes("gider") || t.includes("hakediş");
 }
 
-export default function KasaPage() {
+function resolveDirectionParam(yon: string | null): "Tümü" | "Giriş" | "Çıkış" {
+  const norm = (yon || "").trim().toLocaleLowerCase("tr-TR");
+  if (norm === "giris" || norm === "giriş") return "Giriş";
+  if (norm === "cikis" || norm === "çıkış") return "Çıkış";
+  return "Tümü";
+}
+
+function KasaContent() {
+  const searchParams = useSearchParams();
+  const araParam = searchParams.get("ara") || "";
+  const yonParam = searchParams.get("yon");
+
   const { data, loading, registerHandlers, showToast } = useGasPro();
-  const [directionFilter, setDirectionFilter] = useState<"Tümü" | "Giriş" | "Çıkış">("Tümü");
-  const [search, setSearch] = useState("");
+  const [directionFilter, setDirectionFilter] = useState<"Tümü" | "Giriş" | "Çıkış">(() =>
+    resolveDirectionParam(yonParam)
+  );
+  const [search, setSearch] = useState(araParam);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [page, setPage] = useState(1);
 
+  const urlKey = `${araParam}|${yonParam ?? ""}`;
+  const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
+  if (prevUrlKey !== urlKey) {
+    setPrevUrlKey(urlKey);
+    setSearch(araParam);
+    setDirectionFilter(resolveDirectionParam(yonParam));
+    setPage(1);
+  }
+
   const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
+  const customers = useMemo(() => data?.customers || [], [data?.customers]);
+  const companies = useMemo(() => data?.companies || [], [data?.companies]);
 
   // 4 Ana Kasa Kartı: Nakit Kasa, Banka (tek banka), Müşteri Alacakları, Cari Firma Borçları
   const summary = useMemo(() => {
@@ -184,7 +209,14 @@ export default function KasaPage() {
             className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
           >
             <ArrowDownLeft className="h-4 w-4" />
-            Ön Muhasebe&apos;de Tahsilat Al
+            + Tahsilat Al
+          </Link>
+          <Link
+            href="/hesaplar?yeni=odeme"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700"
+          >
+            <ArrowUpRight className="h-4 w-4" />
+            - Ödeme / Gider
           </Link>
           <Link
             href="/hesaplar"
@@ -241,7 +273,10 @@ export default function KasaPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 bg-white p-5 shadow-xs">
+        <Link
+          href="/raporlar?tur=musteri-acik"
+          className="block rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 bg-white p-5 shadow-xs transition hover:border-amber-300 hover:shadow-md"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
               Müşteri Alacakları
@@ -253,10 +288,15 @@ export default function KasaPage() {
           <div className="mt-3 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.musteriAlacak)}
           </div>
-          <p className="mt-2 text-xs text-slate-500">Müşteri cari hesapları net alacağı</p>
-        </div>
+          <p className="mt-2 text-xs font-medium text-amber-700">
+            Müşteri açık hesapları gör →
+          </p>
+        </Link>
 
-        <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 bg-white p-5 shadow-xs">
+        <Link
+          href="/raporlar?tur=firma-acik"
+          className="block rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 bg-white p-5 shadow-xs transition hover:border-rose-300 hover:shadow-md"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
               Cari Firma Borçları
@@ -268,8 +308,10 @@ export default function KasaPage() {
           <div className="mt-3 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.cariFirmaBorc)}
           </div>
-          <p className="mt-2 text-xs text-slate-500">Tedarikçi ve usta cari borç toplamı</p>
-        </div>
+          <p className="mt-2 text-xs font-medium text-rose-700">
+            Firma / usta açık hesapları gör →
+          </p>
+        </Link>
       </div>
 
       {/* Kasaya Girişler ve Çıkışlar Table */}
@@ -414,10 +456,52 @@ export default function KasaPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-900">
-                        {v.musteriAdi || v.firmaAdi || "-"}
+                        {(() => {
+                          const mNorm = (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR");
+                          const cust = mNorm
+                            ? customers.find(
+                                (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === mNorm
+                              )
+                            : undefined;
+                          if (cust) {
+                            return (
+                              <Link
+                                href={`/musteriler?id=${cust.id}`}
+                                className="hover:text-emerald-700 hover:underline"
+                              >
+                                {v.musteriAdi}
+                              </Link>
+                            );
+                          }
+                          const fNorm = (v.firmaAdi || "").trim().toLocaleLowerCase("tr-TR");
+                          const comp = fNorm
+                            ? companies.find(
+                                (co) => (co.unvan || "").trim().toLocaleLowerCase("tr-TR") === fNorm
+                              )
+                            : undefined;
+                          if (comp) {
+                            return (
+                              <Link
+                                href={`/firmalar?id=${comp.id}`}
+                                className="hover:text-violet-700 hover:underline"
+                              >
+                                {v.firmaAdi}
+                              </Link>
+                            );
+                          }
+                          return v.musteriAdi || v.firmaAdi || "-";
+                        })()}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 max-w-xs truncate">
-                        {v.aciklama || "-"}
+                        {v.satisNo && (
+                          <Link
+                            href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
+                            className="mr-1.5 font-mono font-semibold text-blue-600 hover:underline"
+                          >
+                            #{v.satisNo}
+                          </Link>
+                        )}
+                        {v.aciklama || (!v.satisNo ? "-" : "")}
                       </td>
                       <td
                         className={`px-5 py-3 text-right font-bold whitespace-nowrap ${
@@ -463,5 +547,19 @@ export default function KasaPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function KasaPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-64 items-center justify-center text-sm text-slate-500">
+          Kasa verileri yükleniyor...
+        </div>
+      }
+    >
+      <KasaContent />
+    </Suspense>
   );
 }

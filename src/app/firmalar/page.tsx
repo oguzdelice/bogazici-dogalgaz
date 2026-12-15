@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightLeft,
@@ -220,7 +221,7 @@ function FirmalarContent() {
   const parsedIdParam =
     idParam && Number.isFinite(Number(idParam)) ? Number(idParam) : null;
 
-  const { data, refresh, showToast, confirmDelete } = useGasPro();
+  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
   const stockVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
@@ -361,10 +362,49 @@ function FirmalarContent() {
     setHistoryTargetId(c.id);
   };
 
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
     setForm(EMPTY_FORM);
     setCompanyModalOpen(true);
-  };
+  }, []);
+
+  const exportCompaniesCsv = useCallback(() => {
+    exportRowsToCsv(
+      `ustalar-ve-firmalar-${todayIso()}`,
+      [
+        "Kod",
+        "Ünvan",
+        "Tip",
+        "Yetkili",
+        "Cep Telefonu",
+        "Sabit Telefon",
+        "Vergi Dairesi",
+        "Vergi No",
+        "Adres",
+        "Açıklama",
+      ],
+      filteredCompanies.map((c) => [
+        c.kod || "",
+        c.unvan || "",
+        c.firmaTipi || "",
+        c.yetkili || "",
+        c.cepTel || "",
+        c.telefon || "",
+        c.vergiDairesi || "",
+        c.vergiNo || "",
+        c.adres || "",
+        c.aciklama || "",
+      ])
+    );
+    showToast("Usta / Firma listesi Excel (CSV) olarak indirildi.");
+  }, [filteredCompanies, showToast]);
+
+  useEffect(() => {
+    registerHandlers({
+      onNew: openCreateModal,
+      onExportCsv: exportCompaniesCsv,
+    });
+    return () => registerHandlers({});
+  }, [registerHandlers, openCreateModal, exportCompaniesCsv]);
 
   const openEditModal = (c: CompanyRecord) => {
     setForm({
@@ -513,13 +553,23 @@ function FirmalarContent() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
-        >
-          <Plus className="h-4 w-4" />+ Yeni Usta / Firma
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={exportCompaniesCsv}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Excel (CSV)
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
+          >
+            <Plus className="h-4 w-4" />+ Yeni Usta / Firma
+          </button>
+        </div>
       </div>
 
       {/* Main Card */}
@@ -1249,7 +1299,18 @@ function FirmalarContent() {
                                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{r.tarih}</td>
                                   <td className="px-3 py-2 text-slate-700 whitespace-nowrap">{r.hesapAdi}</td>
                                   <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">{r.belgeNo || "-"}</td>
-                                  <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">{r.satisNo || "-"}</td>
+                                  <td className="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">
+                                    {r.satisNo ? (
+                                      <Link
+                                        href={`/satislar?ara=${encodeURIComponent(r.satisNo)}`}
+                                        className="font-semibold text-blue-600 hover:underline"
+                                      >
+                                        {r.satisNo}
+                                      </Link>
+                                    ) : (
+                                      "-"
+                                    )}
+                                  </td>
                                   <td className="px-3 py-2 text-slate-800">{r.aciklama}</td>
                                   <td className="px-3 py-2 text-right font-semibold text-slate-900 whitespace-nowrap">
                                     {fmtNum(r.borc)}
@@ -1396,13 +1457,25 @@ function FirmalarContent() {
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-slate-900">
-                                  {s.customerName || "Müşteri"}
-                                </span>
-                                {s.saleNo && (
-                                  <span className="font-mono text-xs text-slate-400">
-                                    #{s.saleNo}
+                                {s.customerId ? (
+                                  <Link
+                                    href={`/musteriler?id=${s.customerId}`}
+                                    className="font-semibold text-slate-900 hover:text-violet-700 hover:underline"
+                                  >
+                                    {s.customerName || "Müşteri"}
+                                  </Link>
+                                ) : (
+                                  <span className="font-semibold text-slate-900">
+                                    {s.customerName || "Müşteri"}
                                   </span>
+                                )}
+                                {s.saleNo && (
+                                  <Link
+                                    href={`/satislar?id=${s.id}&ara=${encodeURIComponent(s.saleNo)}`}
+                                    className="font-mono text-xs font-semibold text-blue-600 hover:underline"
+                                  >
+                                    #{s.saleNo}
+                                  </Link>
                                 )}
                                 <span
                                   className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}`}

@@ -1,7 +1,8 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -227,9 +228,11 @@ function createInitialDebitForm(
   };
 }
 
-function createInitialInstrumentForm(): InstrumentFormState {
+function createInitialInstrumentForm(
+  turResolver?: () => InstrumentType
+): InstrumentFormState {
   return {
-    tur: "Çek",
+    tur: turResolver ? turResolver() : "Çek",
     belgeNo: "",
     vade: todayIso(),
     counterparty: "",
@@ -288,10 +291,20 @@ function buildAccountMapping(fisTuru: VoucherKind, odemeCinsi: string, counterpa
 }
 
 function getInitialModalKind(yeniParam: string | null, tabParam: string | null): VoucherKind | null {
-  if (yeniParam === "tahsilat" || tabParam === "tahsilat") return "Tahsilat Fişi";
+  if (yeniParam === "1" || yeniParam === "tahsilat" || tabParam === "tahsilat") {
+    return "Tahsilat Fişi";
+  }
   if (yeniParam === "gider" || yeniParam === "odeme") return "Ödeme Fişi";
   if (yeniParam === "hakedis") return "Usta Hakedişi Ödemesi";
   return null;
+}
+
+function isInitialDebitYeni(yeniParam: string | null): boolean {
+  return yeniParam === "borclandir" || yeniParam === "borclandirma";
+}
+
+function isInitialInstrumentYeni(yeniParam: string | null): boolean {
+  return yeniParam === "cek" || yeniParam === "senet";
 }
 
 function getInitialTab(tabParam: string | null): TabKey {
@@ -333,14 +346,28 @@ function getSekmeTarget(
   }
 }
 
+function resolveAccTypeFromParam(
+  tipParam: string | null
+): "all" | "Müşteri" | "Firma/Usta" {
+  const norm = (tipParam || "").trim().toLocaleLowerCase("tr-TR");
+  if (norm === "musteri" || norm === "müşteri") return "Müşteri";
+  if (norm === "firma" || norm === "usta" || norm === "firma/usta") return "Firma/Usta";
+  return "all";
+}
+
 function HesaplarContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const yeniParam = searchParams.get("yeni");
   const tabParam = searchParams.get("tab");
   const sekmeParam = searchParams.get("sekme");
+  const araParam = searchParams.get("ara") || "";
+  const tipParam = searchParams.get("tip");
+  const bakiyeParam = searchParams.get("bakiye");
   const sekmeTarget = getSekmeTarget(sekmeParam);
 
-  const { data, refresh, showToast, confirmDelete } = useGasPro();
+  const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
 
   const initialModalKind = getInitialModalKind(yeniParam, tabParam);
   const [activeTab, setActiveTab] = useState<TabKey>(
@@ -352,11 +379,15 @@ function HesaplarContent() {
   const [voucherForm, setVoucherForm] = useState<VoucherFormState>(() =>
     createInitialVoucherForm(initialModalKind ?? "Tahsilat Fişi")
   );
-  const [debitModalOpen, setDebitModalOpen] = useState(false);
+  const [debitModalOpen, setDebitModalOpen] = useState<boolean>(() =>
+    isInitialDebitYeni(yeniParam)
+  );
   const [debitForm, setDebitForm] = useState<DebitFormState>(() => createInitialDebitForm());
-  const [instrumentModalOpen, setInstrumentModalOpen] = useState(false);
+  const [instrumentModalOpen, setInstrumentModalOpen] = useState<boolean>(() =>
+    isInitialInstrumentYeni(yeniParam)
+  );
   const [instrumentForm, setInstrumentForm] = useState<InstrumentFormState>(() =>
-    createInitialInstrumentForm()
+    createInitialInstrumentForm(() => (yeniParam === "senet" ? "Senet" : "Çek"))
   );
   const [ciroModalOpen, setCiroModalOpen] = useState(false);
   const [ciroForm, setCiroForm] = useState<CiroFormState>(() => createInitialCiroForm());
@@ -364,36 +395,62 @@ function HesaplarContent() {
   const [saving, setSaving] = useState(false);
 
   // Filters - Cari Hesaplar
-  const [accQuery, setAccQuery] = useState("");
-  const [accTypeFilter, setAccTypeFilter] = useState<"all" | "Müşteri" | "Firma/Usta">("all");
-  const [onlyWithBalance, setOnlyWithBalance] = useState(false);
+  const [accQuery, setAccQuery] = useState(araParam);
+  const [accTypeFilter, setAccTypeFilter] = useState<"all" | "Müşteri" | "Firma/Usta">(() =>
+    resolveAccTypeFromParam(tipParam)
+  );
+  const [onlyWithBalance, setOnlyWithBalance] = useState(bakiyeParam === "1");
   const [accPage, setAccPage] = useState(1);
 
   // Filters - Çek & Senet
-  const [cekQuery, setCekQuery] = useState("");
+  const [cekQuery, setCekQuery] = useState(araParam);
   const [cekStatusFilter, setCekStatusFilter] = useState<"all" | InstrumentStatus>("all");
 
   // Filters - Tüm Hareketler
-  const [voucherQuery, setVoucherQuery] = useState("");
+  const [voucherQuery, setVoucherQuery] = useState(araParam);
   const [voucherTypeFilter, setVoucherTypeFilter] = useState<VoucherTypeFilter>(
     () => sekmeTarget?.filter ?? "all"
   );
   const [voucherPage, setVoucherPage] = useState(1);
 
+  const stripYeniParam = useCallback(() => {
+    if (!searchParams.has("yeni")) return;
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("yeni");
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [searchParams, router, pathname]);
+
+  const closeVoucherModal = useCallback(() => {
+    setVoucherModalOpen(false);
+    stripYeniParam();
+  }, [stripYeniParam]);
+
+  const closeDebitModal = useCallback(() => {
+    setDebitModalOpen(false);
+    stripYeniParam();
+  }, [stripYeniParam]);
+
+  const closeInstrumentModal = useCallback(() => {
+    setInstrumentModalOpen(false);
+    stripYeniParam();
+  }, [stripYeniParam]);
+
   // Sync URL query params cleanly during render
-  const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}|${sekmeParam ?? ""}`;
+  const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}|${sekmeParam ?? ""}|${araParam}|${tipParam ?? ""}|${bakiyeParam ?? ""}`;
   const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
   if (prevUrlKey !== urlKey) {
+    const prevParts = prevUrlKey.split("|");
     setPrevUrlKey(urlKey);
     const nextKind = getInitialModalKind(yeniParam, tabParam);
     if (nextKind) {
       setVoucherForm(createInitialVoucherForm(nextKind));
       setVoucherModalOpen(true);
-    } else if (yeniParam === "borclandir") {
+    } else if (isInitialDebitYeni(yeniParam)) {
       setDebitForm(createInitialDebitForm());
       setDebitModalOpen(true);
-    } else if (yeniParam === "cek" || yeniParam === "senet") {
-      setInstrumentForm(createInitialInstrumentForm());
+    } else if (isInitialInstrumentYeni(yeniParam)) {
+      setInstrumentForm(createInitialInstrumentForm(() => (yeniParam === "senet" ? "Senet" : "Çek")));
       setInstrumentModalOpen(true);
     }
     if (tabParam && ["kasa", "cari", "cek", "hareketler"].includes(tabParam)) {
@@ -403,11 +460,26 @@ function HesaplarContent() {
       setActiveTab(sekmeTarget.tab);
       setVoucherTypeFilter(sekmeTarget.filter);
       setVoucherPage(1);
-    } else if (!tabParam && prevUrlKey.split("|")[2]) {
+    } else if (!tabParam && prevParts[2]) {
       // Left a ?sekme= submenu for plain /hesaplar -> back to default view
       setActiveTab("hareketler");
       setVoucherTypeFilter("all");
       setVoucherPage(1);
+    }
+    if (prevParts[3] !== araParam) {
+      setAccQuery(araParam);
+      setCekQuery(araParam);
+      setVoucherQuery(araParam);
+      setAccPage(1);
+      setVoucherPage(1);
+    }
+    if (prevParts[4] !== (tipParam ?? "")) {
+      setAccTypeFilter(resolveAccTypeFromParam(tipParam));
+      setAccPage(1);
+    }
+    if (prevParts[5] !== (bakiyeParam ?? "")) {
+      setOnlyWithBalance(bakiyeParam === "1");
+      setAccPage(1);
     }
   }
 
@@ -424,14 +496,23 @@ function HesaplarContent() {
       if (e.key === "Escape") {
         if (ledgerAccount) setLedgerAccount(null);
         else if (ciroModalOpen) setCiroModalOpen(false);
-        else if (instrumentModalOpen) setInstrumentModalOpen(false);
-        else if (debitModalOpen) setDebitModalOpen(false);
-        else if (voucherModalOpen) setVoucherModalOpen(false);
+        else if (instrumentModalOpen) closeInstrumentModal();
+        else if (debitModalOpen) closeDebitModal();
+        else if (voucherModalOpen) closeVoucherModal();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [voucherModalOpen, debitModalOpen, instrumentModalOpen, ciroModalOpen, ledgerAccount]);
+  }, [
+    voucherModalOpen,
+    debitModalOpen,
+    instrumentModalOpen,
+    ciroModalOpen,
+    ledgerAccount,
+    closeInstrumentModal,
+    closeDebitModal,
+    closeVoucherModal,
+  ]);
 
   const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
@@ -847,7 +928,7 @@ function HesaplarContent() {
         }
       }
 
-      setVoucherModalOpen(false);
+      closeVoucherModal();
       setVoucherForm(createInitialVoucherForm("Tahsilat Fişi"));
       await refresh();
       showToast(`${voucherForm.fisTuru} başarıyla kaydedildi.`);
@@ -963,7 +1044,7 @@ function HesaplarContent() {
         await applyPaymentToCustomerSales(cpName, numericAmount);
       }
 
-      setDebitModalOpen(false);
+      closeDebitModal();
       setDebitForm(createInitialDebitForm());
       await refresh();
       showToast(
@@ -1023,7 +1104,7 @@ function HesaplarContent() {
       });
       if (!res.ok) throw new Error("Çek/Senet kaydedilemedi");
 
-      setInstrumentModalOpen(false);
+      closeInstrumentModal();
       setInstrumentForm(createInitialInstrumentForm());
       setActiveTab("cek");
       await refresh();
@@ -1225,7 +1306,55 @@ function HesaplarContent() {
     );
   };
 
-  const handleExportVouchers = () => {
+  const handleExportActiveTab = useCallback(() => {
+    if (activeTab === "cari") {
+      exportRowsToCsv(
+        `cari-hesaplar-${todayIso()}`,
+        ["Kod", "Hesap Adı", "Tip", "Borç (₺)", "Alacak (₺)", "Net Bakiye (₺)"],
+        filteredCariAccounts.map((a) => [
+          a.code,
+          a.name,
+          a.type,
+          a.debit || 0,
+          a.credit || 0,
+          (a.debit || 0) - (a.credit || 0),
+        ])
+      );
+      showToast("Cari hesap listesi Excel (CSV) olarak indirildi.");
+      return;
+    }
+    if (activeTab === "cek") {
+      exportRowsToCsv(
+        `cek-senet-portfoyu-${todayIso()}`,
+        [
+          "Belge No",
+          "Fiş No",
+          "Tür",
+          "Vade",
+          "Müşteri / Firma",
+          "Banka / Şube",
+          "Durum",
+          "Ciro Hedefi",
+          "Tutar (₺)",
+        ],
+        filteredInstruments.map((v) => {
+          const { status, ciroTarget } = getInstrumentStatus(v);
+          return [
+            v.belgeNo || v.fisNo,
+            v.fisNo,
+            getInstrumentType(v),
+            formatDateTR(v.vade || v.fisTarihi),
+            v.musteriAdi || v.firmaAdi || "-",
+            [v.banka, v.senetSubesi].filter(Boolean).join(" / ") || "-",
+            status,
+            ciroTarget || "-",
+            v.toplamTutar || v.tutar || 0,
+          ];
+        })
+      );
+      showToast("Çek / Senet portföyü Excel (CSV) olarak indirildi.");
+      return;
+    }
     exportRowsToCsv(
       `on-muhasebe-hareketleri-${todayIso()}`,
       ["Tarih", "Fiş No", "Belge No", "Tür", "Müşteri / Firma", "Açıklama", "Ödeme Yöntemi", "Tutar (₺)"],
@@ -1240,7 +1369,38 @@ function HesaplarContent() {
         v.toplamTutar || v.tutar || 0,
       ])
     );
-  };
+    showToast("Ön muhasebe hareketleri Excel (CSV) olarak indirildi.");
+  }, [activeTab, filteredCariAccounts, filteredInstruments, filteredVouchers, showToast]);
+
+  useEffect(() => {
+    registerHandlers({
+      onNew: () => openVoucherModal("Tahsilat Fişi"),
+      onExportCsv: handleExportActiveTab,
+    });
+    return () => registerHandlers({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleExportActiveTab]);
+
+  const resolveCounterpartyHref = useCallback(
+    (v: AccountVoucher): string | null => {
+      const mNorm = (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR");
+      if (mNorm) {
+        const cust = customers.find(
+          (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === mNorm
+        );
+        if (cust) return `/musteriler?id=${cust.id}`;
+      }
+      const fNorm = (v.firmaAdi || "").trim().toLocaleLowerCase("tr-TR");
+      if (fNorm) {
+        const comp = companies.find(
+          (co) => (co.unvan || "").trim().toLocaleLowerCase("tr-TR") === fNorm
+        );
+        if (comp) return `/firmalar?id=${comp.id}`;
+      }
+      return null;
+    },
+    [customers, companies]
+  );
 
   const handleExportLedger = () => {
     if (!ledgerAccount) return;
@@ -1408,16 +1568,14 @@ function HesaplarContent() {
             ))}
           </div>
 
-          {activeTab === "hareketler" && (
-            <button
-              type="button"
-              onClick={handleExportVouchers}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-              Excel (CSV)
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleExportActiveTab}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+            Excel (CSV)
+          </button>
         </div>
 
         {/* TAB 1: KASA & BANKA */}
@@ -1858,7 +2016,21 @@ function HesaplarContent() {
                             {formatDateTR(v.vade || v.fisTarihi)}
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="font-semibold text-slate-900">{cp}</div>
+                            <div className="font-semibold text-slate-900">
+                              {(() => {
+                                const cpHref = resolveCounterpartyHref(v);
+                                return cpHref ? (
+                                  <Link
+                                    href={cpHref}
+                                    className="hover:text-indigo-700 hover:underline"
+                                  >
+                                    {cp}
+                                  </Link>
+                                ) : (
+                                  cp
+                                );
+                              })()}
+                            </div>
                             {ciroTarget && (
                               <div className="mt-0.5 text-xs font-medium text-violet-700">
                                 Ciro → {ciroTarget}
@@ -2011,12 +2183,35 @@ function HesaplarContent() {
                             <VoucherTypeBadge fisTuru={v.fisTuru} />
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="font-semibold text-slate-900">{counterparty}</div>
+                            <div className="font-semibold text-slate-900">
+                              {(() => {
+                                const cpHref = resolveCounterpartyHref(v);
+                                return cpHref ? (
+                                  <Link
+                                    href={cpHref}
+                                    className="hover:text-teal-700 hover:underline"
+                                  >
+                                    {counterparty}
+                                  </Link>
+                                ) : (
+                                  counterparty
+                                );
+                              })()}
+                            </div>
                             {(v.aciklama || v.satisNo || v.belgeNo) && (
                               <div className="mt-0.5 text-xs text-slate-500">
                                 {v.belgeNo ? `Belge #${v.belgeNo}` : ""}
                                 {v.belgeNo && (v.satisNo || v.aciklama) ? " • " : ""}
-                                {v.satisNo ? `Satış #${v.satisNo}` : ""}
+                                {v.satisNo ? (
+                                  <Link
+                                    href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
+                                    className="font-mono font-semibold text-blue-600 hover:underline"
+                                  >
+                                    Satış #{v.satisNo}
+                                  </Link>
+                                ) : (
+                                  ""
+                                )}
                                 {v.satisNo && v.aciklama ? " • " : ""}
                                 {v.aciklama || ""}
                               </div>
@@ -2077,7 +2272,7 @@ function HesaplarContent() {
       {voucherModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setVoucherModalOpen(false)}
+          onClick={closeVoucherModal}
         >
           <div
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -2094,7 +2289,7 @@ function HesaplarContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setVoucherModalOpen(false)}
+                onClick={closeVoucherModal}
                 aria-label="Modalı kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
@@ -2220,7 +2415,7 @@ function HesaplarContent() {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setVoucherModalOpen(false)}
+                  onClick={closeVoucherModal}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Vazgeç
@@ -2246,7 +2441,7 @@ function HesaplarContent() {
       {debitModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setDebitModalOpen(false)}
+          onClick={closeDebitModal}
         >
           <div
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -2265,7 +2460,7 @@ function HesaplarContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setDebitModalOpen(false)}
+                onClick={closeDebitModal}
                 aria-label="Modalı kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
               >
@@ -2487,7 +2682,7 @@ function HesaplarContent() {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setDebitModalOpen(false)}
+                  onClick={closeDebitModal}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Vazgeç
@@ -2517,7 +2712,7 @@ function HesaplarContent() {
       {instrumentModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setInstrumentModalOpen(false)}
+          onClick={closeInstrumentModal}
         >
           <div
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -2532,7 +2727,7 @@ function HesaplarContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setInstrumentModalOpen(false)}
+                onClick={closeInstrumentModal}
                 aria-label="Modalı kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
               >
@@ -2674,7 +2869,7 @@ function HesaplarContent() {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setInstrumentModalOpen(false)}
+                  onClick={closeInstrumentModal}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Vazgeç
