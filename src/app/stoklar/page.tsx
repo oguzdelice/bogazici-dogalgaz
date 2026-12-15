@@ -259,32 +259,6 @@ function StoklarContent() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [modalOpen, detailVoucher, closeMainModal]);
 
-  // Summary metrics (Top 3 KPI Cards & Alert Banner)
-  const summary = useMemo(() => {
-    let outOfStockCount = 0;
-    let criticalOnlyCount = 0;
-    let totalValue = 0;
-    for (const s of stocks) {
-      const qty = s.quantity || 0;
-      const crit = s.criticalQty || 0;
-      if (qty <= 0) {
-        outOfStockCount += 1;
-      } else if (qty <= crit) {
-        criticalOnlyCount += 1;
-      }
-      const positiveQty = Math.max(0, qty);
-      const price = s.unitPrice || s.sonAlisFiyati || 0;
-      totalValue += positiveQty * price;
-    }
-    return {
-      totalProducts: stocks.length,
-      outOfStockCount,
-      criticalOnlyCount,
-      criticalCount: outOfStockCount + criticalOnlyCount,
-      totalValue,
-    };
-  }, [stocks]);
-
   const groupSuggestions = useMemo(() => {
     const set = new Set<string>([
       "Kombiler",
@@ -875,45 +849,6 @@ function StoklarContent() {
           >
             <Minus className="h-4 w-4" /> Stok Çıkışı
           </button>
-        </div>
-      </div>
-
-      {/* 3 Summary KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="flex items-center gap-4 rounded-2xl border border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white p-5 shadow-xs">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">
-            <Boxes className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-amber-800/80">Toplam Ürün</div>
-            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
-              {summary.totalProducts.toLocaleString("tr-TR")}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4 rounded-2xl border border-blue-200/70 border-t-4 border-t-blue-500 bg-gradient-to-b from-blue-50/45 to-white p-5 shadow-xs">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100/80 text-blue-700">
-            <Package className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-blue-800/80">Stokta Bulunan Ürün</div>
-            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
-              {stocks.filter((s) => (s.quantity || 0) > 0).length.toLocaleString("tr-TR")}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-4 rounded-2xl border border-emerald-200/70 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/45 to-white p-5 shadow-xs">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
-            <TrendingUp className="h-6 w-6" />
-          </div>
-          <div>
-            <div className="text-xs font-semibold text-emerald-800/80">Toplam Stok Değeri</div>
-            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
-              {formatMoney(summary.totalValue)}
-            </div>
-          </div>
         </div>
       </div>
 
