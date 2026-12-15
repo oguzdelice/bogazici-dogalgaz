@@ -27,7 +27,25 @@
 }
 
 @media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
   body {
     background: #fff !important;
+  }
+
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  table.w-full {
+    font-size: 10px !important;
+  }
+
+  table.w-full th,
+  table.w-full td {
+    padding: 4px 6px !important;
   }
 }
