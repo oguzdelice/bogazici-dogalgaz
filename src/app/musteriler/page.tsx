@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   Briefcase,
   ChevronDown,
   ChevronUp,
@@ -27,8 +28,6 @@ import {
   parseMoneyTR,
 } from "@/lib/input-format";
 import type { AccountItem, Customer, CustomerAddress, Sale } from "@/types/gaspro";
-
-type DetailTab = "satislar" | "cari" | "adresler";
 
 const ADDRESS_TYPES = ["Ev", "İş", "Tesisat"] as const;
 
@@ -109,6 +108,16 @@ function formatDateTR(val?: string): string {
   return val;
 }
 
+function dateSortKey(val?: string | null): string {
+  if (!val) return "";
+  const trimmed = String(val).trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const tr = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(trimmed);
+  if (tr) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
+  return trimmed;
+}
+
 function formatMoney(val: number): string {
   return `${Math.round(val).toLocaleString("tr-TR")} ₺`;
 }
@@ -162,11 +171,9 @@ function MusterilerContent() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState<CustomerFormState>(EMPTY_FORM);
   const [showExtra, setShowExtra] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>("satislar");
   const [filter, setFilter] = useState(araParam);
   const [page, setPage] = useState(1);
   const [isNewMode, setIsNewMode] = useState(yeniParam === "1");
-  const [autoSelected, setAutoSelected] = useState(false);
   const [pendingId, setPendingId] = useState<number | null>(parsedIdParam);
   const [saving, setSaving] = useState(false);
 
@@ -199,7 +206,6 @@ function MusterilerContent() {
     setSelectedId(c.id);
     setPendingId(null);
     setIsNewMode(false);
-    setAutoSelected(true);
     setForm(customerToForm(c));
     setShowExtra(Boolean(c.vergiDairesi || c.vergiNo || c.notes));
     setShowAddressForm(false);
@@ -211,11 +217,19 @@ function MusterilerContent() {
     setSelectedId(null);
     setPendingId(null);
     setIsNewMode(true);
-    setAutoSelected(true);
     setForm(EMPTY_FORM);
     setShowExtra(false);
     setShowAddressForm(false);
     setAddressForm(EMPTY_ADDRESS_FORM);
+  };
+
+  const backToList = () => {
+    setSelectedId(null);
+    setPendingId(null);
+    setIsNewMode(false);
+    setShowAddressForm(false);
+    setAddressForm(EMPTY_ADDRESS_FORM);
+    stripOneShotUrlParams();
   };
 
   // Sync URL query params (?yeni=1, ?id=, ?ara=) during render without setState-in-effect
@@ -234,7 +248,6 @@ function MusterilerContent() {
       setSelectedId(null);
       setPendingId(null);
       setIsNewMode(true);
-      setAutoSelected(true);
       setForm(EMPTY_FORM);
       setShowExtra(false);
     } else if (parsedIdParam !== null) {
@@ -252,16 +265,9 @@ function MusterilerContent() {
     if (found) {
       setSelectedId(found.id);
       setIsNewMode(false);
-      setAutoSelected(true);
       setForm(customerToForm(found));
       setShowExtra(Boolean(found.vergiDairesi || found.vergiNo || found.notes));
     }
-  } else if (!autoSelected && !isNewMode && customers.length > 0) {
-    const target = customers[0];
-    setAutoSelected(true);
-    setSelectedId(target.id);
-    setForm(customerToForm(target));
-    setShowExtra(Boolean(target.vergiDairesi || target.vergiNo || target.notes));
   }
 
   // Open balance map by customerId (sales + standalone cari Borçlandırma - Tahsilat/Alacaklandırma)
@@ -352,20 +358,85 @@ function MusterilerContent() {
       .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || ""));
   }, [allSales, selectedId]);
 
-  // Cari & Tahsilat hareketleri: İşler ve Satışlar (satisNo) ile karıştırılmaz
+  // Müşteriye ait tüm cari & tahsilat fişleri (satış bağlantılı + bağımsız)
   const customerVouchers = useMemo(() => {
     if (!selectedCustomer) return [];
     const nameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
-    return allAccountVouchers
-      .filter((v) => {
-        if (v.satisNo && v.satisNo.trim() !== "") return false;
-        if (nameLower && (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
-        if (nameLower && (v.alacakliHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
-        if (nameLower && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
-        return false;
-      })
-      .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || ""));
-  }, [allAccountVouchers, selectedCustomer]);
+    const saleNos = new Set(customerSales.map((s) => s.saleNo).filter(Boolean));
+    const seenIds = new Set<number>();
+    const list = allAccountVouchers.filter((v) => {
+      if (seenIds.has(v.id)) return false;
+      const matches =
+        (v.satisNo && saleNos.has(v.satisNo)) ||
+        (nameLower && (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) ||
+        (nameLower && (v.alacakliHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) ||
+        (nameLower && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower);
+      if (!matches) return false;
+      seenIds.add(v.id);
+      return true;
+    });
+    return list.sort((a, b) => {
+      const cmp = dateSortKey(a.fisTarihi).localeCompare(dateSortKey(b.fisTarihi));
+      return cmp !== 0 ? cmp : a.id - b.id;
+    });
+  }, [allAccountVouchers, selectedCustomer, customerSales]);
+
+  const ledgerData = useMemo(() => {
+    if (!selectedCustomer) {
+      return { rows: [], totalBorc: 0, totalAlacak: 0, netBakiye: 0 };
+    }
+    const nameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
+    let running = 0;
+    let totalBorc = 0;
+    let totalAlacak = 0;
+
+    const rows = customerVouchers.map((v) => {
+      const amt = v.toplamTutar || v.tutar || 0;
+      const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+      const isDebit =
+        ft.includes("borç") ||
+        ft.includes("fatura") ||
+        ft.includes("hakediş") ||
+        (ft.includes("mahsup") && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower);
+      const isCredit =
+        !isDebit &&
+        (ft.includes("tahsilat") ||
+          ft.includes("alacak") ||
+          ft.includes("gelir") ||
+          ft.includes("ödeme") ||
+          (v.alacakliHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower);
+
+      const borc = isDebit ? amt : 0;
+      const alacak = isCredit ? amt : 0;
+      totalBorc += borc;
+      totalAlacak += alacak;
+      running += borc - alacak;
+
+      const bName = (v.borcluHesapAdi || "").trim();
+      const aName = (v.alacakliHesapAdi || "").trim();
+      const hesapAdi =
+        (bName && bName.toLocaleLowerCase("tr-TR") !== nameLower ? bName : "") ||
+        (aName && aName.toLocaleLowerCase("tr-TR") !== nameLower ? aName : "") ||
+        bName ||
+        aName ||
+        selectedCustomer.fullName;
+
+      return {
+        voucher: v,
+        hesapAdi,
+        borc,
+        alacak,
+        bakiye: running,
+      };
+    });
+
+    return {
+      rows,
+      totalBorc,
+      totalAlacak,
+      netBakiye: totalBorc - totalAlacak,
+    };
+  }, [customerVouchers, selectedCustomer]);
 
   const salesTotals = useMemo(() => {
     let total = 0;
@@ -378,24 +449,14 @@ function MusterilerContent() {
     return { total, paid, remaining: Math.max(0, total - paid) };
   }, [customerSales]);
 
-  const customerTotals = useMemo(() => {
-    let total = 0;
-    let paid = 0;
-    for (const v of customerVouchers) {
-      const amt = v.toplamTutar || v.tutar || 0;
-      const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
-      if (ft.includes("borç")) {
-        total += amt;
-      } else if (ft.includes("tahsilat") || ft.includes("alacak") || ft.includes("gelir")) {
-        paid += amt;
-      }
-    }
-    return {
-      total,
-      paid,
-      remaining: Math.max(0, total - paid),
-    };
-  }, [customerVouchers]);
+  const customerTotals = useMemo(
+    () => ({
+      total: ledgerData.totalBorc,
+      paid: ledgerData.totalAlacak,
+      remaining: Math.max(0, ledgerData.netBakiye),
+    }),
+    [ledgerData]
+  );
 
   const customerAddresses = useMemo(
     () => selectedCustomer?.addresses || [],
@@ -574,7 +635,6 @@ function MusterilerContent() {
       if (json.item) {
         setSelectedId(json.item.id);
         setIsNewMode(false);
-        setAutoSelected(true);
         setForm(customerToForm(json.item));
       }
       stripOneShotUrlParams();
@@ -604,7 +664,6 @@ function MusterilerContent() {
           if (!res.ok) throw new Error("Müşteri silinemedi");
           await refresh();
           setSelectedId(null);
-          setAutoSelected(false);
           setForm(EMPTY_FORM);
           showToast("Müşteri kartı silindi.");
         } catch {
@@ -789,10 +848,9 @@ function MusterilerContent() {
         </div>
       </div>
 
-      {/* Main Split Layout */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-        {/* Left Customer List */}
-        <div className="xl:col-span-4 rounded-2xl border border-slate-200/80 bg-white shadow-xs flex flex-col overflow-hidden max-h-[calc(100vh-11rem)]">
+      {/* List View (shown when no customer is selected) */}
+      {!selectedCustomer && !isNewMode ? (
+        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs flex flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/40 px-5 py-3.5">
             <span className="text-sm font-semibold text-emerald-950">
               Müşteri Listesi ({filtered.length.toLocaleString("tr-TR")})
@@ -811,32 +869,27 @@ function MusterilerContent() {
             )}
           </div>
 
-          <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+          <div className="divide-y divide-slate-100">
             {paginatedCustomers.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-400">
+              <div className="p-10 text-center text-sm text-slate-400">
                 Arama kriterine uygun müşteri bulunamadı.
               </div>
             ) : (
               paginatedCustomers.map((c) => {
                 const openBal = balanceByCustomer.get(c.id) || 0;
-                const isSelected = selectedId === c.id && !isNewMode;
                 return (
                   <button
                     key={c.id}
                     type="button"
                     onClick={() => selectCustomer(c)}
-                    className={`w-full px-5 py-3.5 text-left transition-colors ${
-                      isSelected
-                        ? "bg-emerald-50/80 border-l-4 border-l-emerald-600"
-                        : "hover:bg-slate-50"
-                    }`}
+                    className="w-full px-5 py-3.5 text-left transition-colors hover:bg-emerald-50/40"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-semibold text-slate-900">
                           {c.fullName}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-500">
                           {(c.mobile || c.phone) && (
                             <span className="inline-flex items-center gap-1">
                               <Phone className="h-3 w-3 text-slate-400" />
@@ -846,15 +899,13 @@ function MusterilerContent() {
                           {c.aboneNo && (
                             <span className="font-mono text-slate-500">Abone: {c.aboneNo}</span>
                           )}
+                          {c.neighborhood && (
+                            <span className="text-slate-400">{c.neighborhood}</span>
+                          )}
                         </div>
-                        {c.neighborhood && (
-                          <div className="mt-0.5 truncate text-xs text-slate-400">
-                            {c.neighborhood}
-                          </div>
-                        )}
                       </div>
                       {openBal > 0 && (
-                        <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 border border-amber-200/80">
+                        <span className="shrink-0 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 border border-amber-200/80">
                           {formatMoney(openBal)}
                         </span>
                       )}
@@ -866,7 +917,7 @@ function MusterilerContent() {
           </div>
 
           {filtered.length > PAGE_SIZE && (
-            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-600">
+            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/70 px-5 py-3 text-xs text-slate-600">
               <span>
                 Sayfa {currentPage} / {totalPages}
               </span>
@@ -891,10 +942,20 @@ function MusterilerContent() {
             </div>
           )}
         </div>
+      ) : (
+        /* Full-width Selected Customer Detail View */
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={backToList}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50 transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" /> Müşteri Listesine Dön
+            </button>
+          </div>
 
-        {/* Right Detail / Edit Card + Tabs */}
-        <div className="xl:col-span-8 space-y-5">
-          {/* Customer Info Card */}
+          {/* Top: Customer Info Card */}
           <form
             onSubmit={saveCustomer}
             className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-5"
@@ -1103,168 +1164,440 @@ function MusterilerContent() {
             </div>
           </form>
 
-          {/* Bottom 3 Clean Tabs (only when an existing customer is selected) */}
+          {/* Top: Adres Bilgileri + Bottom: Cari Hesap Dökümü + İşleri & Satışları */}
           {selectedCustomer && !isNewMode && (
-            <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 pt-4">
-                <div className="flex flex-wrap items-center gap-1">
+            <>
+              {/* 1. ADRES BİLGİLERİ (Üst Bölüm) */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
+                    <MapPin className="h-4 w-4 text-emerald-600" />
+                    Adres Bilgileri ({customerAddresses.length})
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("satislar")}
-                    className={`inline-flex items-center gap-2 border-b-2 px-4 pb-3 text-sm font-semibold transition-colors ${
-                      activeTab === "satislar"
-                        ? "border-emerald-600 text-emerald-700"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
+                    onClick={() => setShowAddressForm((v) => !v)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
                   >
-                    <Briefcase className="h-4 w-4" />
-                    İşleri &amp; Satışları ({customerSales.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("cari")}
-                    className={`inline-flex items-center gap-2 border-b-2 px-4 pb-3 text-sm font-semibold transition-colors ${
-                      activeTab === "cari"
-                        ? "border-emerald-600 text-emerald-700"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <Wallet className="h-4 w-4" />
-                    Cari &amp; Tahsilat
-                    {customerTotals.remaining > 0 && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                        {formatMoney(customerTotals.remaining)}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("adresler")}
-                    className={`inline-flex items-center gap-2 border-b-2 px-4 pb-3 text-sm font-semibold transition-colors ${
-                      activeTab === "adresler"
-                        ? "border-emerald-600 text-emerald-700"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    <MapPin className="h-4 w-4" />
-                    Adresler ({customerAddresses.length})
+                    <Plus className="h-3.5 w-3.5" /> {showAddressForm ? "Formu Kapat" : "Yeni Adres Ekle"}
                   </button>
                 </div>
 
-                <div className="pb-3 flex flex-wrap items-center gap-2">
-                  {activeTab === "satislar" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const esc = (s: string) =>
-                            s
-                              .replace(/&/g, "&amp;")
-                              .replace(/</g, "&lt;")
-                              .replace(/>/g, "&gt;")
-                              .replace(/"/g, "&quot;");
-                          const rowsHtml =
-                            customerSales.length === 0
-                              ? `<tr><td colspan="8" style="text-align:center;color:#64748b">Kayıtlı iş bulunmuyor.</td></tr>`
-                              : customerSales
-                                  .map((s) => {
-                                    const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
-                                    return `<tr>
-                                      <td><b>${esc(s.saleNo)}</b></td>
-                                      <td>${esc(formatDateTR(s.saleDate))}</td>
-                                      <td>${esc(s.saleCode || "-")}</td>
-                                      <td>${esc(s.stageName || "-")}</td>
-                                      <td>${esc(s.ustasi || "-")}</td>
-                                      <td style="text-align:right">${esc(formatMoney(s.totalAmount || 0))}</td>
-                                      <td style="text-align:right">${esc(formatMoney(s.paidAmount || 0))}</td>
-                                      <td style="text-align:right"><b>${esc(formatMoney(rem))}</b></td>
-                                    </tr>`;
-                                  })
-                                  .join("");
-                          const w = window.open("", "_blank", "width=950,height=700");
-                          if (!w) {
-                            window.print();
-                            return;
-                          }
-                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Müşteri İşleri - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@page{size:A4 landscape;margin:10mm}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri İşleri & Satışları</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>İş No</th><th>Tarih</th><th>Kod</th><th>Aşama</th><th>Usta</th><th style="text-align:right">Tutar</th><th style="text-align:right">Ödenen</th><th style="text-align:right">Kalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Tutar: <b>${esc(formatMoney(salesTotals.total))}</b> &nbsp;|&nbsp; Ödenen: <b>${esc(formatMoney(salesTotals.paid))}</b> &nbsp;|&nbsp; Kalan: <b>${esc(formatMoney(salesTotals.remaining))}</b></div></body></html>`);
-                          w.document.close();
-                          w.focus();
-                          w.print();
-                        }}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                      >
-                        <Printer className="h-3.5 w-3.5" /> Yazdır
-                      </button>
-                      <Link
-                        href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
-                      >
-                        <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
-                      </Link>
-                    </>
-                  ) : activeTab === "cari" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const esc = (s: string) =>
-                            s
-                              .replace(/&/g, "&amp;")
-                              .replace(/</g, "&lt;")
-                              .replace(/>/g, "&gt;")
-                              .replace(/"/g, "&quot;");
-                          const rowsHtml =
-                            customerVouchers.length === 0
-                              ? `<tr><td colspan="6" style="text-align:center;color:#64748b">Kayıtlı tahsilat / cari hareketi bulunmuyor.</td></tr>`
-                              : customerVouchers
-                                  .map(
-                                    (v) => `<tr>
-                                      <td>${esc(formatDateTR(v.fisTarihi))}</td>
-                                      <td>${esc(v.fisNo || "-")}</td>
-                                      <td>${esc(v.fisTuru || "-")}</td>
-                                      <td>${esc(v.odemeCinsi || "-")}</td>
-                                      <td>${esc(v.aciklama || "-")}</td>
-                                      <td style="text-align:right"><b>${esc(formatMoney(v.toplamTutar || v.tutar || 0))}</b></td>
-                                    </tr>`
-                                  )
-                                  .join("");
-                          const w = window.open("", "_blank", "width=950,height=700");
-                          if (!w) {
-                            window.print();
-                            return;
-                          }
-                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Cari & Tahsilat - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri Cari & Tahsilat Dökümü</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>Tarih</th><th>Fiş No</th><th>İşlem</th><th>Ödeme Cinsi</th><th>Açıklama</th><th style="text-align:right">Tutar</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Borç: <b>${esc(formatMoney(customerTotals.total))}</b> &nbsp;|&nbsp; Tahsil Edilen: <b>${esc(formatMoney(customerTotals.paid))}</b> &nbsp;|&nbsp; Kalan Bakiye: <b>${esc(formatMoney(customerTotals.remaining))}</b></div></body></html>`);
-                          w.document.close();
-                          w.focus();
-                          w.print();
-                        }}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                      >
-                        <Printer className="h-3.5 w-3.5" /> Yazdır
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openCollectionModal()}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                      >
-                        <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddressForm((v) => !v)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                <div className="p-5 space-y-4">
+                  {showAddressForm && (
+                    <form
+                      onSubmit={handleAddAddress}
+                      className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4"
                     >
-                      <Plus className="h-3.5 w-3.5" /> {showAddressForm ? "Formu Kapat" : "Yeni Adres Ekle"}
-                    </button>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-[#0f294a]">Yeni Adres Kaydı</h3>
+                        <button
+                          type="button"
+                          onClick={() => setShowAddressForm(false)}
+                          aria-label="Adres formunu kapat"
+                          className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-600"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Adres Tipi</label>
+                          <select
+                            value={addressForm.adresTipi}
+                            onChange={(e) => setAddressForm({ ...addressForm, adresTipi: e.target.value })}
+                            className={inputCls}
+                          >
+                            {ADDRESS_TYPES.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Abone No</label>
+                          <input
+                            value={addressForm.aboneNo}
+                            onChange={(e) => setAddressForm({ ...addressForm, aboneNo: e.target.value })}
+                            placeholder="SİDAŞ / Abone No"
+                            className={`${inputCls} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Telefon</label>
+                          <input
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={14}
+                            value={addressForm.telefon}
+                            onChange={(e) => setAddressForm({ ...addressForm, telefon: formatPhoneTR(e.target.value) })}
+                            placeholder="0533 123 45 56"
+                            className={`${inputCls} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Mahalle</label>
+                          <input
+                            value={addressForm.mahalle}
+                            onChange={(e) => setAddressForm({ ...addressForm, mahalle: e.target.value })}
+                            placeholder="Örn: İstasyon Mah."
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Cadde / Sokak</label>
+                          <input
+                            value={addressForm.caddeSokak}
+                            onChange={(e) => setAddressForm({ ...addressForm, caddeSokak: e.target.value })}
+                            placeholder="Örn: Atatürk Cad. 12. Sokak"
+                            className={inputCls}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Apartman</label>
+                          <input
+                            value={addressForm.apartman}
+                            onChange={(e) => setAddressForm({ ...addressForm, apartman: e.target.value })}
+                            placeholder="Örn: Yıldız Apt."
+                            className={inputCls}
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-slate-600">Kapı / Daire No</label>
+                          <input
+                            value={addressForm.kapiDaireNo}
+                            onChange={(e) => setAddressForm({ ...addressForm, kapiDaireNo: e.target.value })}
+                            placeholder="Örn: No: 14 / D: 5"
+                            className={inputCls}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">İlçe</label>
+                            <input
+                              value={addressForm.ilce}
+                              onChange={(e) => setAddressForm({ ...addressForm, ilce: e.target.value })}
+                              placeholder="Merkez"
+                              className={inputCls}
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-xs font-semibold text-slate-600">İl</label>
+                            <input
+                              value={addressForm.il}
+                              onChange={(e) => setAddressForm({ ...addressForm, il: e.target.value })}
+                              placeholder="Sivas"
+                              className={inputCls}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddressForm(false);
+                            setAddressForm(EMPTY_ADDRESS_FORM);
+                          }}
+                          className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                        >
+                          Vazgeç
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={addressSaving}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          {addressSaving ? "Kaydediliyor..." : "Adresi Kaydet"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {customerAddresses.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 px-4 py-4 text-sm text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {selectedCustomer.address || selectedCustomer.neighborhood
+                          ? `Kayıtlı Adres: ${[selectedCustomer.neighborhood, selectedCustomer.address].filter(Boolean).join(" — ")}`
+                          : "Bu müşteriye ait kayıtlı ek adres bulunmuyor."}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {customerAddresses.map((addr) => {
+                        const streetLine = [addr.cadde, addr.sokak].filter(Boolean).join(" ");
+                        const doorLine = [addr.kapiNo, addr.daireNo].filter(Boolean).join(" / ");
+                        const cityLine = [addr.ilce, addr.il].filter(Boolean).join(" / ");
+                        return (
+                          <div
+                            key={addr.id}
+                            className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5 hover:border-emerald-200 transition-colors"
+                          >
+                            <div className="space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                                    <MapPin className="h-3 w-3" />
+                                    {addr.adresTipi || "Adres"}
+                                  </span>
+                                  {addr.aboneNo && (
+                                    <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                      Abone: {addr.aboneNo}
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  aria-label="Adresi sil"
+                                  onClick={() => handleDeleteAddress(addr)}
+                                  className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 transition-colors"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                              <div className="text-sm font-semibold text-slate-900">
+                                {[addr.mahalle, streetLine].filter(Boolean).join(", ") || "-"}
+                              </div>
+                              {(addr.apartman || doorLine) && (
+                                <div className="text-xs text-slate-600">
+                                  {[addr.apartman, doorLine].filter(Boolean).join(" • ")}
+                                </div>
+                              )}
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                {cityLine && <span>{cityLine}</span>}
+                                {addr.telefon && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Phone className="h-3 w-3 text-slate-400" />
+                                    {addr.telefon}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               </div>
 
-              <div className="p-5 sm:p-6">
-                {/* TAB 1: İŞLERİ & SATIŞLARI */}
-                {activeTab === "satislar" && (
+              {/* 2. CARİ HESAP DÖKÜMÜ (Borç / Alacak / Yürüyen Bakiye + TOPLAM) */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
+                    <Wallet className="h-4 w-4 text-emerald-600" />
+                    Cari Hesap Dökümü ({ledgerData.rows.length})
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const esc = (s: string) =>
+                          s
+                            .replace(/&/g, "&amp;")
+                            .replace(/</g, "&lt;")
+                            .replace(/>/g, "&gt;")
+                            .replace(/"/g, "&quot;");
+                        const rowsHtml =
+                          ledgerData.rows.length === 0
+                            ? `<tr><td colspan="9" style="text-align:center;color:#64748b">Kayıtlı cari hareketi bulunmuyor.</td></tr>`
+                            : ledgerData.rows
+                                .map(
+                                  ({ voucher: v, hesapAdi, borc, alacak, bakiye }) => `<tr>
+                                    <td>${esc(v.fisNo || `#${v.id}`)}</td>
+                                    <td>${esc(formatDateTR(v.fisTarihi))}</td>
+                                    <td>${esc(hesapAdi)}</td>
+                                    <td>${esc(v.odemeCinsi || "-")}</td>
+                                    <td>${esc(v.satisNo || "-")}</td>
+                                    <td>${esc(v.aciklama || v.fisTuru || "-")}</td>
+                                    <td style="text-align:right">${esc(formatMoney(borc))}</td>
+                                    <td style="text-align:right">${esc(formatMoney(alacak))}</td>
+                                    <td style="text-align:right"><b>${esc(formatMoney(bakiye))}</b></td>
+                                  </tr>`
+                                )
+                                .join("");
+                        const w = window.open("", "_blank", "width=1050,height=720");
+                        if (!w) {
+                          window.print();
+                          return;
+                        }
+                        w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Cari Hesap Dökümü - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}tfoot td{background:#f8fafc;font-weight:700}@page{size:A4 landscape;margin:10mm}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri Cari Hesap Dökümü</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>Fiş No</th><th>Tarih</th><th>Hesap Adı</th><th>Ödeme Cinsi</th><th>Satış No</th><th>Açıklama</th><th style="text-align:right">Borç</th><th style="text-align:right">Alacak</th><th style="text-align:right">Bakiye</th></tr></thead><tbody>${rowsHtml}</tbody><tfoot><tr><td colspan="6" style="text-align:right">TOPLAM</td><td style="text-align:right">${esc(formatMoney(ledgerData.totalBorc))}</td><td style="text-align:right">${esc(formatMoney(ledgerData.totalAlacak))}</td><td style="text-align:right">${esc(formatMoney(ledgerData.netBakiye))}</td></tr></tfoot></table></body></html>`);
+                        w.document.close();
+                        w.focus();
+                        w.print();
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Yazdır
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openCollectionModal()}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                    >
+                      <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-5">
+                  {ledgerData.rows.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
+                      Bu müşteriye ait kayıtlı cari veya tahsilat hareketi bulunmuyor.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            <th className="pb-2.5 pr-3">Fiş No</th>
+                            <th className="pb-2.5 pr-3">Tarih</th>
+                            <th className="pb-2.5 pr-3">Hesap Adı</th>
+                            <th className="pb-2.5 pr-3">Ödeme</th>
+                            <th className="pb-2.5 pr-3">Satış No</th>
+                            <th className="pb-2.5 pr-3">Açıklama</th>
+                            <th className="pb-2.5 pr-3 text-right">Borç</th>
+                            <th className="pb-2.5 pr-3 text-right">Alacak</th>
+                            <th className="pb-2.5 text-right">Bakiye</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {ledgerData.rows.map(({ voucher: v, hesapAdi, borc, alacak, bakiye }) => (
+                            <tr key={v.id} className="hover:bg-slate-50/80">
+                              <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                                {v.fisNo || `#${v.id}`}
+                              </td>
+                              <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">
+                                {formatDateTR(v.fisTarihi)}
+                              </td>
+                              <td className="py-2.5 pr-3 text-slate-700">{hesapAdi}</td>
+                              <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">
+                                {v.odemeCinsi || "-"}
+                              </td>
+                              <td className="py-2.5 pr-3 whitespace-nowrap">
+                                {v.satisNo ? (
+                                  <Link
+                                    href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
+                                    className="font-mono text-xs font-semibold text-blue-600 hover:underline"
+                                  >
+                                    {v.satisNo}
+                                  </Link>
+                                ) : (
+                                  <span className="text-slate-400">-</span>
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-slate-700">
+                                {v.aciklama || v.fisTuru || "-"}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-medium text-amber-700 whitespace-nowrap">
+                                {formatMoney(borc)}
+                              </td>
+                              <td className="py-2.5 pr-3 text-right font-medium text-emerald-700 whitespace-nowrap">
+                                {formatMoney(alacak)}
+                              </td>
+                              <td
+                                className={`py-2.5 text-right font-bold whitespace-nowrap ${
+                                  bakiye > 0
+                                    ? "text-rose-700"
+                                    : bakiye < 0
+                                    ? "text-emerald-700"
+                                    : "text-slate-700"
+                                }`}
+                              >
+                                {formatMoney(bakiye)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="border-t-2 border-slate-200 bg-slate-50/80 font-bold text-slate-900">
+                            <td colSpan={6} className="py-3 pr-3 text-right text-xs uppercase tracking-wide text-slate-600">
+                              TOPLAM
+                            </td>
+                            <td className="py-3 pr-3 text-right text-amber-800 whitespace-nowrap">
+                              {formatMoney(ledgerData.totalBorc)}
+                            </td>
+                            <td className="py-3 pr-3 text-right text-emerald-800 whitespace-nowrap">
+                              {formatMoney(ledgerData.totalAlacak)}
+                            </td>
+                            <td
+                              className={`py-3 text-right whitespace-nowrap ${
+                                ledgerData.netBakiye > 0
+                                  ? "text-rose-700"
+                                  : ledgerData.netBakiye < 0
+                                  ? "text-emerald-700"
+                                  : "text-slate-900"
+                              }`}
+                            >
+                              {formatMoney(ledgerData.netBakiye)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. İŞLERİ & SATIŞLARI */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
+                    <Briefcase className="h-4 w-4 text-blue-600" />
+                    İşleri &amp; Satışları ({customerSales.length})
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const esc = (s: string) =>
+                          s
+                            .replace(/&/g, "&amp;")
+                            .replace(/</g, "&lt;")
+                            .replace(/>/g, "&gt;")
+                            .replace(/"/g, "&quot;");
+                        const rowsHtml =
+                          customerSales.length === 0
+                            ? `<tr><td colspan="8" style="text-align:center;color:#64748b">Kayıtlı iş bulunmuyor.</td></tr>`
+                            : customerSales
+                                .map((s) => {
+                                  const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+                                  return `<tr>
+                                    <td><b>${esc(s.saleNo)}</b></td>
+                                    <td>${esc(formatDateTR(s.saleDate))}</td>
+                                    <td>${esc(s.saleCode || "-")}</td>
+                                    <td>${esc(s.stageName || "-")}</td>
+                                    <td>${esc(s.ustasi || "-")}</td>
+                                    <td style="text-align:right">${esc(formatMoney(s.totalAmount || 0))}</td>
+                                    <td style="text-align:right">${esc(formatMoney(s.paidAmount || 0))}</td>
+                                    <td style="text-align:right"><b>${esc(formatMoney(rem))}</b></td>
+                                  </tr>`;
+                                })
+                                .join("");
+                        const w = window.open("", "_blank", "width=950,height=700");
+                        if (!w) {
+                          window.print();
+                          return;
+                        }
+                        w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Müşteri İşleri - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@page{size:A4 landscape;margin:10mm}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri İşleri & Satışları</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>İş No</th><th>Tarih</th><th>Kod</th><th>Aşama</th><th>Usta</th><th style="text-align:right">Tutar</th><th style="text-align:right">Ödenen</th><th style="text-align:right">Kalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Tutar: <b>${esc(formatMoney(salesTotals.total))}</b> &nbsp;|&nbsp; Ödenen: <b>${esc(formatMoney(salesTotals.paid))}</b> &nbsp;|&nbsp; Kalan: <b>${esc(formatMoney(salesTotals.remaining))}</b></div></body></html>`);
+                        w.document.close();
+                        w.focus();
+                        w.print();
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Yazdır
+                    </button>
+                    <Link
+                      href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="p-5">
                   <>
                     {customerSales.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center">
@@ -1373,353 +1706,12 @@ function MusterilerContent() {
                       </div>
                     )}
                   </>
-                )}
-
-                {/* TAB 2: CARİ & TAHSİLAT */}
-                {activeTab === "cari" && (
-                  <div className="space-y-5">
-                    {/* Recent Customer Vouchers */}
-                    <div>
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-slate-800">
-                          Cari &amp; Tahsilat Hareketleri ({customerVouchers.length})
-                        </h3>
-                        {customerTotals.remaining > 0 && (
-                          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200/80">
-                            Cari Kalan Bakiye: {formatMoney(customerTotals.remaining)}
-                          </span>
-                        )}
-                      </div>
-                      {customerVouchers.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
-                          Bu müşteriye ait henüz kayıtlı bir tahsilat hareketi yok.
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm">
-                            <thead>
-                              <tr className="border-b border-slate-100 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                                <th className="pb-2.5 pr-4">Tarih</th>
-                                <th className="pb-2.5 pr-4">İşlem</th>
-                                <th className="pb-2.5 pr-4">Ödeme Cinsi</th>
-                                <th className="pb-2.5 pr-4">Açıklama</th>
-                                <th className="pb-2.5 text-right">Tutar</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {customerVouchers.map((v) => (
-                                <tr key={v.id} className="hover:bg-slate-50/80">
-                                  <td className="py-2.5 pr-4 text-slate-600 whitespace-nowrap">
-                                    {formatDateTR(v.fisTarihi)}
-                                  </td>
-                                  <td className="py-2.5 pr-4">
-                                    <span
-                                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                                        (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
-                                          ? "bg-amber-50 text-amber-700"
-                                          : "bg-emerald-50 text-emerald-700"
-                                      }`}
-                                    >
-                                      {v.fisTuru}
-                                    </span>
-                                  </td>
-                                  <td className="py-2.5 pr-4 text-slate-600 whitespace-nowrap">
-                                    {v.odemeCinsi || "-"}
-                                  </td>
-                                  <td className="py-2.5 pr-4 text-slate-700">
-                                    {v.aciklama || "-"}
-                                    {v.satisNo && (
-                                      <Link
-                                        href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
-                                        className="ml-2 inline-flex rounded bg-blue-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                                      >
-                                        {v.satisNo}
-                                      </Link>
-                                    )}
-                                  </td>
-                                  <td
-                                    className={`py-2.5 text-right font-semibold whitespace-nowrap ${
-                                      (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
-                                        ? "text-amber-700"
-                                        : "text-emerald-700"
-                                    }`}
-                                  >
-                                    {formatMoney(v.toplamTutar || v.tutar || 0)}
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* TAB 3: ADRESLER */}
-                {activeTab === "adresler" && (
-                  <div className="space-y-5">
-                    {showAddressForm && (
-                      <form
-                        onSubmit={handleAddAddress}
-                        className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <h3 className="text-sm font-bold text-[#0f294a]">
-                            Yeni Adres Kaydı
-                          </h3>
-                          <button
-                            type="button"
-                            onClick={() => setShowAddressForm(false)}
-                            aria-label="Adres formunu kapat"
-                            className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-600"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Adres Tipi
-                            </label>
-                            <select
-                              value={addressForm.adresTipi}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, adresTipi: e.target.value })
-                              }
-                              className={inputCls}
-                            >
-                              {ADDRESS_TYPES.map((t) => (
-                                <option key={t} value={t}>
-                                  {t}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Abone No
-                            </label>
-                            <input
-                              value={addressForm.aboneNo}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, aboneNo: e.target.value })
-                              }
-                              placeholder="SİDAŞ / Abone No"
-                              className={`${inputCls} font-mono`}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Telefon
-                            </label>
-                            <input
-                              type="tel"
-                              inputMode="numeric"
-                              maxLength={14}
-                              value={addressForm.telefon}
-                              onChange={(e) =>
-                                setAddressForm({
-                                  ...addressForm,
-                                  telefon: formatPhoneTR(e.target.value),
-                                })
-                              }
-                              placeholder="0533 123 45 56"
-                              className={`${inputCls} font-mono`}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Mahalle
-                            </label>
-                            <input
-                              value={addressForm.mahalle}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, mahalle: e.target.value })
-                              }
-                              placeholder="Örn: İstasyon Mah."
-                              className={inputCls}
-                            />
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Cadde / Sokak
-                            </label>
-                            <input
-                              value={addressForm.caddeSokak}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, caddeSokak: e.target.value })
-                              }
-                              placeholder="Örn: Atatürk Cad. 12. Sokak"
-                              className={inputCls}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Apartman
-                            </label>
-                            <input
-                              value={addressForm.apartman}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, apartman: e.target.value })
-                              }
-                              placeholder="Örn: Yıldız Apt."
-                              className={inputCls}
-                            />
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-semibold text-slate-600">
-                              Kapı / Daire No
-                            </label>
-                            <input
-                              value={addressForm.kapiDaireNo}
-                              onChange={(e) =>
-                                setAddressForm({ ...addressForm, kapiDaireNo: e.target.value })
-                              }
-                              placeholder="Örn: No: 14 / D: 5"
-                              className={inputCls}
-                            />
-                          </div>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                                İlçe
-                              </label>
-                              <input
-                                value={addressForm.ilce}
-                                onChange={(e) =>
-                                  setAddressForm({ ...addressForm, ilce: e.target.value })
-                                }
-                                placeholder="Merkez"
-                                className={inputCls}
-                              />
-                            </div>
-                            <div>
-                              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                                İl
-                              </label>
-                              <input
-                                value={addressForm.il}
-                                onChange={(e) =>
-                                  setAddressForm({ ...addressForm, il: e.target.value })
-                                }
-                                placeholder="Sivas"
-                                className={inputCls}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setShowAddressForm(false);
-                              setAddressForm(EMPTY_ADDRESS_FORM);
-                            }}
-                            className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                          >
-                            Vazgeç
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={addressSaving}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
-                          >
-                            <Save className="h-3.5 w-3.5" />
-                            {addressSaving ? "Kaydediliyor..." : "Adresi Kaydet"}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {customerAddresses.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center">
-                        <p className="text-sm text-slate-500">
-                          Bu müşteriye ait kayıtlı ek adres bulunmuyor.
-                        </p>
-                        {!showAddressForm && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAddressForm(true)}
-                            className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
-                          >
-                            <Plus className="h-4 w-4" /> İlk Adresi Ekle
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {customerAddresses.map((addr) => {
-                          const streetLine = [addr.cadde, addr.sokak].filter(Boolean).join(" ");
-                          const doorLine = [addr.kapiNo, addr.daireNo].filter(Boolean).join(" / ");
-                          const cityLine = [addr.ilce, addr.il].filter(Boolean).join(" / ");
-                          return (
-                            <div
-                              key={addr.id}
-                              className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 hover:border-emerald-200 transition-colors"
-                            >
-                              <div className="space-y-1.5">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                                      <MapPin className="h-3 w-3" />
-                                      {addr.adresTipi || "Adres"}
-                                    </span>
-                                    {addr.aboneNo && (
-                                      <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
-                                        Abone: {addr.aboneNo}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    aria-label="Adresi sil"
-                                    onClick={() => handleDeleteAddress(addr)}
-                                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 transition-colors"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                </div>
-
-                                <div className="text-sm font-semibold text-slate-900">
-                                  {[addr.mahalle, streetLine].filter(Boolean).join(", ") || "-"}
-                                </div>
-                                {(addr.apartman || doorLine) && (
-                                  <div className="text-xs text-slate-600">
-                                    {[addr.apartman, doorLine].filter(Boolean).join(" • ")}
-                                  </div>
-                                )}
-                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-slate-500">
-                                  {cityLine && <span>{cityLine}</span>}
-                                  {addr.telefon && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Phone className="h-3 w-3 text-slate-400" />
-                                      {addr.telefon}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+                </div>
               </div>
-            </div>
+            </>
           )}
         </div>
-      </div>
+      )}
 
       {/* Quick Collection ("Tahsilat Al") Modal */}
       {collectionOpen && selectedCustomer && (
