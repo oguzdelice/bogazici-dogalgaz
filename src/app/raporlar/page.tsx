@@ -37,6 +37,16 @@ function formatDateTR(val?: string | null): string {
   return trimmed || "-";
 }
 
+function dateSortKey(val?: string | null): string {
+  if (!val) return "";
+  const trimmed = String(val).trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const tr = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(trimmed);
+  if (tr) return `${tr[3]}-${tr[2].padStart(2, "0")}-${tr[1].padStart(2, "0")}`;
+  return trimmed;
+}
+
 function tl(val: number): string {
   return `${Math.round(Number.isFinite(val) ? val : 0).toLocaleString("tr-TR")} ₺`;
 }
@@ -357,7 +367,7 @@ function buildReport(
         .filter((s) => inRange(s.saleDate))
         .filter((s) => match(s.saleNo, s.customerName, s.ustasi, s.neighborhood, s.stageName))
         .sort((a, b) => {
-          const cmp = (b.saleDate || "").localeCompare(a.saleDate || "");
+          const cmp = dateSortKey(b.saleDate).localeCompare(dateSortKey(a.saleDate));
           return cmp !== 0 ? cmp : b.id - a.id;
         });
       const shipped = list.filter((s) => Boolean(s.fiiliSevkTarihi)).length;
@@ -435,8 +445,8 @@ function buildReport(
         .filter((i) => inRange(i.vade))
         .filter((i) => match(i.belgeNo, i.musteri, i.firma, i.cins, i.saleNo))
         .sort((a, b) => {
-          const cmp = (b.vade || "").localeCompare(a.vade || "");
-          return cmp !== 0 ? cmp : (b.islem || "").localeCompare(a.islem || "");
+          const cmp = dateSortKey(b.vade || b.islem).localeCompare(dateSortKey(a.vade || a.islem));
+          return cmp !== 0 ? cmp : dateSortKey(b.islem).localeCompare(dateSortKey(a.islem));
         });
       const total = list.reduce((s, i) => s + i.tutar, 0);
       const overdue = list.filter((i) => (diffDays(today, i.vade) ?? 0) < 0);
@@ -494,7 +504,7 @@ function buildReport(
         .filter((c) => c.kalan > 0.5)
         .filter((c) => match(c.name, c.phone))
         .sort((a, b) => {
-          const cmp = (b.last || "").localeCompare(a.last || "");
+          const cmp = dateSortKey(b.last).localeCompare(dateSortKey(a.last));
           return cmp !== 0 ? cmp : b.kalan - a.kalan;
         });
       const total = list.reduce((s, c) => s + c.kalan, 0);
