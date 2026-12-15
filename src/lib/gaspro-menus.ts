@@ -1,4 +1,4 @@
-export interface NavSubItem {
+﻿export interface NavSubItem {
   id: string;
   label: string;
   href: string;
@@ -35,19 +35,9 @@ export const SALE_STEP_MENU_ORDER: number[] = [
   2, 1, 4, 5, 7, 35, 8, 9, 30, 24, 3, 31, 12, 13, 14, 15, 19, 18, 22, 21, 29,
 ];
 
-/** Legacy `menu.aspx` sol menüsünün birebir sırası (16 ana başlık, her biri açılır alt menülü). */
+/** Legacy `menu.aspx` sol menüsünün birebir sırası (9 ana başlık, her biri açılır alt menülü; müşterinin istemediği 7 modül çıkarıldı). */
 export const MAIN_NAV_ITEMS: MainNavItem[] = [
   { id: "ana-sayfa", label: "İş Paneli (Ana Sayfa)", href: "/" },
-  {
-    id: "gorusmeler",
-    label: "Görüşmeler",
-    href: "/modul/gorusmeler",
-    children: [
-      { id: "gorusme-yeni", label: "Yeni Görüşme", href: "/modul/gorusmeler?yeni=1" },
-      { id: "gorusme-liste", label: "Görüşme Listesi", href: "/modul/gorusmeler" },
-      { id: "gorusme-adres", label: "Adres Kartları", href: "/modul/gorusmeler?sekme=adres" },
-    ],
-  },
   {
     id: "musteriler",
     label: "Müşteriler",
@@ -56,16 +46,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "musteri-kartlari", label: "Müşteri Kartları", href: "/musteriler" },
       { id: "musteri-yeni", label: "Yeni Müşteri", href: "/musteriler?yeni=1" },
       { id: "musteri-rapor", label: "Müşteri Raporu", href: "/raporlar?tur=musteri" },
-    ],
-  },
-  {
-    id: "teklifler",
-    label: "Teklifler",
-    href: "/modul/teklifler",
-    children: [
-      { id: "teklif-yeni", label: "Yeni Teklif", href: "/modul/teklifler?yeni=1" },
-      { id: "teklif-aktif", label: "Aktif Teklifler", href: "/modul/teklifler?durum=aktif" },
-      { id: "teklif-kapali", label: "Kapanmış Teklifler", href: "/modul/teklifler?durum=kapali" },
     ],
   },
   {
@@ -81,15 +61,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "satis-kampanya", label: "Kampanya Kaydı", href: "/modul/kampanyalar" },
       { id: "satis-rapor", label: "Satış Raporu", href: "/raporlar?tur=satis" },
       { id: "satis-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
-    ],
-  },
-  {
-    id: "sikayetler",
-    label: "Şikayetler",
-    href: "/modul/sikayetler",
-    children: [
-      { id: "sikayet-yeni", label: "Yeni Şikayet", href: "/modul/sikayetler?yeni=1" },
-      { id: "sikayet-aktif", label: "Aktif Şikayet Listesi", href: "/modul/sikayetler" },
     ],
   },
   {
@@ -120,32 +91,12 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
     ],
   },
   {
-    id: "servis",
-    label: "Servis",
-    href: "/modul/servis",
-    children: [
-      { id: "servis-yeni", label: "Yeni Servis", href: "/modul/servis?yeni=1" },
-      { id: "servis-aktif", label: "Aktif Servisler", href: "/modul/servis?durum=aktif" },
-      { id: "servis-kapali", label: "Kapanmış Servisler", href: "/modul/servis?durum=kapali" },
-    ],
-  },
-  {
     id: "firmalar",
     label: "Firmalar",
     href: "/firmalar",
     children: [
       { id: "firma-liste", label: "Firma / Usta Listesi & Cari Döküm", href: "/firmalar" },
       { id: "firma-yeni", label: "Yeni Firma / Usta", href: "/firmalar?yeni=1" },
-    ],
-  },
-  {
-    id: "gorevler",
-    label: "Görevler",
-    href: "/modul/gorevler",
-    children: [
-      { id: "gorev-yeni", label: "Yeni Görev", href: "/modul/gorevler?yeni=1" },
-      { id: "gorev-aktif", label: "Aktif Görevler", href: "/modul/gorevler?durum=aktif" },
-      { id: "gorev-kapali", label: "Kapanmış Görevler", href: "/modul/gorevler?durum=kapali" },
     ],
   },
   {
@@ -157,12 +108,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "katalog-tanim", label: "Katalog Tanımları", href: "/kataloglar" },
       { id: "katalog-kullanici", label: "Kullanıcı Yönetimi", href: "/ayarlar" },
     ],
-  },
-  {
-    id: "anketler",
-    label: "Anketler",
-    href: "/modul/anketler",
-    children: [{ id: "anket-yonetim", label: "Anket Yönetimi", href: "/modul/anketler" }],
   },
   {
     id: "raporlar",
@@ -177,16 +122,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "rapor-ceksenet", label: "Ödenmeyen Çek/Senet Vadeleri", href: "/raporlar?tur=ceksenet" },
       { id: "rapor-acik", label: "Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
       { id: "rapor-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
-    ],
-  },
-  {
-    id: "sms",
-    label: "SMS",
-    href: "/modul/sms",
-    children: [
-      { id: "sms-dogum", label: "Doğum Günü Mesajı", href: "/modul/sms?sekme=dogumgunu" },
-      { id: "sms-odeme", label: "Ödeme Hatırlatma", href: "/modul/sms?sekme=odeme" },
-      { id: "sms-kalip", label: "SMS Kalıpları", href: "/modul/sms?sekme=kaliplar" },
     ],
   },
   {
