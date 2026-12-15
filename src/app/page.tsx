@@ -4,11 +4,7 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowRight,
-  Briefcase,
-  CheckCircle2,
-  CreditCard,
   FileSpreadsheet,
   Flame,
   Landmark,
@@ -16,7 +12,6 @@ import {
   Receipt,
   TrendingUp,
   UserPlus,
-  Wallet,
 } from "lucide-react";
 import { SALE_STAGES } from "@/lib/gaspro-menus";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
@@ -157,8 +152,6 @@ export default function DashboardPage() {
   const tedarikciBorc = data.accounts
     .filter((a) => a.type === "Firma/Usta")
     .reduce((sum, a) => sum + Math.max(0, a.credit - a.debit), 0);
-  const cashBalance = kasaTotal + bankaTotal;
-  const criticalStocks = data.stocks.filter((s) => s.quantity <= s.criticalQty).length;
   const recentVouchers = [...(data.accountVouchers || [])]
     .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id)
     .slice(0, 5);
@@ -219,52 +212,6 @@ export default function DashboardPage() {
             <span>Yeni Müşteri</span>
           </Link>
         </div>
-      </div>
-
-      {/* 4 Large KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          title="Aktif İşler"
-          value={String(activeSales.length)}
-          sub="Devam eden proje ve satış"
-          href="/satislar?durum=aktif"
-          icon={<Briefcase className="h-6 w-6 text-white" />}
-          accent="blue"
-        />
-        <KpiCard
-          title="Kasa & Banka"
-          value={`${cashBalance.toLocaleString("tr-TR")} ₺`}
-          sub="Güncel nakit ve banka toplamı"
-          href="/kasa"
-          icon={<Wallet className="h-6 w-6 text-white" />}
-          accent="emerald"
-        />
-        <KpiCard
-          title="Müşteri Alacakları"
-          value={`${musteriAlacak.toLocaleString("tr-TR")} ₺`}
-          sub="Açık müşteri bakiyeleri"
-          href="/raporlar?tur=musteri-acik"
-          icon={<CreditCard className="h-6 w-6 text-white" />}
-          accent="amber"
-        />
-        <KpiCard
-          title="Kritik Stok"
-          value={`${criticalStocks} ürün`}
-          sub={
-            criticalStocks > 0
-              ? `${data.stocks.length} stok kartı içinde kritik`
-              : `${data.stocks.length} stok kartı yeterli`
-          }
-          href="/stoklar"
-          icon={
-            criticalStocks > 0 ? (
-              <AlertTriangle className="h-6 w-6 text-white" />
-            ) : (
-              <CheckCircle2 className="h-6 w-6 text-white" />
-            )
-          }
-          accent="rose"
-        />
       </div>
 
       {/* 6 SİDAŞ / İş Aşaması Counter Cards */}
@@ -566,66 +513,6 @@ export default function DashboardPage() {
         </div>
       </div>
     </div>
-  );
-}
-
-const KPI_ACCENTS = {
-  blue: {
-    card: "border-t-blue-500 border-slate-200/80 bg-gradient-to-br from-white via-white to-blue-50/70 hover:border-blue-300",
-    iconBox: "bg-gradient-to-br from-blue-500 to-blue-700 shadow-sm shadow-blue-200",
-    title: "text-blue-700",
-  },
-  emerald: {
-    card: "border-t-emerald-500 border-slate-200/80 bg-gradient-to-br from-white via-white to-emerald-50/70 hover:border-emerald-300",
-    iconBox: "bg-gradient-to-br from-emerald-500 to-teal-600 shadow-sm shadow-emerald-200",
-    title: "text-emerald-700",
-  },
-  amber: {
-    card: "border-t-amber-500 border-slate-200/80 bg-gradient-to-br from-white via-white to-amber-50/70 hover:border-amber-300",
-    iconBox: "bg-gradient-to-br from-amber-500 to-orange-500 shadow-sm shadow-amber-200",
-    title: "text-amber-700",
-  },
-  rose: {
-    card: "border-t-rose-500 border-slate-200/80 bg-gradient-to-br from-white via-white to-rose-50/70 hover:border-rose-300",
-    iconBox: "bg-gradient-to-br from-rose-500 to-red-600 shadow-sm shadow-rose-200",
-    title: "text-rose-700",
-  },
-} as const;
-
-function KpiCard({
-  title,
-  value,
-  sub,
-  href,
-  icon,
-  accent,
-}: {
-  title: string;
-  value: string;
-  sub: string;
-  href: string;
-  icon: React.ReactNode;
-  accent: keyof typeof KPI_ACCENTS;
-}) {
-  const styles = KPI_ACCENTS[accent];
-  return (
-    <Link
-      href={href}
-      className={`flex items-center justify-between rounded-2xl border border-t-4 p-5 shadow-xs hover:shadow-md transition-all ${styles.card}`}
-    >
-      <div className="min-w-0 pr-3">
-        <div className={`text-xs font-bold uppercase tracking-wide ${styles.title}`}>
-          {title}
-        </div>
-        <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900 truncate">
-          {value}
-        </div>
-        <div className="mt-1 text-xs font-medium text-slate-500 truncate">{sub}</div>
-      </div>
-      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${styles.iconBox}`}>
-        {icon}
-      </div>
-    </Link>
   );
 }
 
