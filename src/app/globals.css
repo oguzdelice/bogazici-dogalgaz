@@ -17,6 +17,13 @@
     background-color: #edf2f8;
     color: #0f172a;
   }
+
+  /* Tablolar ekrana sığmadığında hücre metinleri alt satıra insin */
+  table.w-full th,
+  table.w-full td {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+  }
 }
 
 @media print {
