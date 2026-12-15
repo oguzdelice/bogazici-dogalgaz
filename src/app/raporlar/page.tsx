@@ -514,13 +514,25 @@ function buildReport(
 
     /* ---------------- FİRMA AÇIK ---------------- */
     case "firma-acik": {
+      const findCompany = (a: { name: string; code: string }) => {
+        const na = norm(a.name);
+        const nc = norm(a.code);
+        return (
+          data.companies.find((c) => norm(c.unvan) === na || (c.kod && norm(c.kod) === nc)) ??
+          data.companies.find((c) => {
+            const nu = norm(c.unvan);
+            return nu.length >= 2 && (na.includes(nu) || nu.includes(na));
+          }) ??
+          data.companies.find((c) => c.yetkili && norm(c.yetkili) === na)
+        );
+      };
       const list = data.accounts
         .filter((a) => a.type === "Firma/Usta" && a.aktif !== false)
-        .filter((a) => match(a.name, a.code))
-        .map((a) => ({ a, bal: a.credit - a.debit }))
+        .map((a) => ({ a, comp: findCompany(a), bal: a.credit - a.debit }))
+        .filter(({ a, comp }) => match(a.name, a.code, comp?.unvan, comp?.kod, comp?.yetkili))
         .filter((x) => Math.abs(x.bal) > 0.5)
         .sort((x, y) => y.bal - x.bal);
-      const listedNames = new Set(list.map((x) => norm(x.a.name)));
+      const listedNames = new Set(list.map((x) => norm(x.comp?.unvan || x.a.name)));
       const borc = list.filter((x) => x.bal > 0).reduce((s, x) => s + x.bal, 0);
       const alacak = list.filter((x) => x.bal < 0).reduce((s, x) => s - x.bal, 0);
       const extraCompanies = data.companies.filter((c) => c.aktif !== false && !listedNames.has(norm(c.unvan)) && match(c.unvan, c.kod)).length;
@@ -532,12 +544,13 @@ function buildReport(
           { label: "Firmalardan Alacak", value: tl(alacak), tone: "emerald" },
           { label: "Bakiyesi Kapalı Firma", value: String(extraCompanies), tone: "sky" },
         ],
-        headers: ["Hesap Kodu", "Firma / Usta", "Telefon", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)", "Durum"],
-        rows: list.map(({ a, bal }) => {
-          const comp = data.companies.find((c) => norm(c.unvan) === norm(a.name) || (c.kod && c.kod === a.code));
+        headers: ["Hesap Kodu", "Firma Ünvanı", "Hesap Adı", "Telefon", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)", "Durum"],
+        rows: list.map(({ a, comp, bal }) => {
+          const unvan = comp?.unvan || a.name;
           return [
             { v: a.code },
-            { v: a.name, href: comp ? companyHref(comp.id) : `/firmalar?ara=${encodeURIComponent(a.name)}`, bold: true },
+            { v: unvan, href: comp ? companyHref(comp.id) : `/firmalar?ara=${encodeURIComponent(unvan)}`, bold: true },
+            { v: a.name },
             { v: comp?.cepTel || comp?.telefon || "-" },
             { v: tl(a.debit), align: "right" },
             { v: tl(a.credit), align: "right" },
