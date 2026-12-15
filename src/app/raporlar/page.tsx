@@ -356,7 +356,10 @@ function buildReport(
         .filter((s) => !s.closed && !s.iptal)
         .filter((s) => inRange(s.saleDate))
         .filter((s) => match(s.saleNo, s.customerName, s.ustasi, s.neighborhood, s.stageName))
-        .sort((a, b) => (a.saleDate || "").localeCompare(b.saleDate || ""));
+        .sort((a, b) => {
+          const cmp = (b.saleDate || "").localeCompare(a.saleDate || "");
+          return cmp !== 0 ? cmp : b.id - a.id;
+        });
       const shipped = list.filter((s) => Boolean(s.fiiliSevkTarihi)).length;
       const noMat = list.filter((s) => !s.materials || s.materials.length === 0).length;
       return {
