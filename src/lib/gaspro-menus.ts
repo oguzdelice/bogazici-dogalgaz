@@ -58,7 +58,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "satis-aktif", label: "Aktif Satış Listesi", href: "/satislar?durum=aktif" },
       { id: "satis-kapali", label: "Kapanmış Satış Listesi", href: "/satislar?durum=tamam" },
       { id: "satis-adimlari", label: "İş Adımları", href: "/satislar", slot: "sale-steps" },
-      { id: "satis-kampanya", label: "Kampanya Kaydı", href: "/modul/kampanyalar" },
       { id: "satis-rapor", label: "Satış Raporu", href: "/raporlar?tur=satis" },
     ],
   },
