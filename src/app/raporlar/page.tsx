@@ -244,7 +244,7 @@ function buildReport(
       const borc = sum("Firma/Usta", (d, c) => Math.max(0, c - d));
       const satisAlacak = data.sales.reduce((s, x) => s + Math.max(0, (x.totalAmount || 0) - (x.paidAmount || 0)), 0);
       const list = data.accounts
-        .filter((a) => ["Kasa", "Banka", "Müşteri", "Firma/Usta"].includes(a.type))
+        .filter((a) => ["Kasa", "Müşteri", "Firma/Usta"].includes(a.type))
         .filter((a) => match(a.name, a.code, a.type))
         .sort((a, b) => a.type.localeCompare(b.type, "tr") || a.code.localeCompare(b.code));
       const toneFor: Record<string, Tone> = { Kasa: "emerald", Banka: "sky", Müşteri: "indigo", "Firma/Usta": "amber" };
