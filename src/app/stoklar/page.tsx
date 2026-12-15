@@ -15,6 +15,7 @@ import {
   Minus,
   Package,
   Plus,
+  Printer,
   Save,
   Search,
   Trash2,
@@ -2109,7 +2110,7 @@ function StoklarContent() {
             </div>
 
             {/* Detail Footer */}
-            <div className="flex items-center justify-between border-t border-slate-100 bg-white px-6 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-white px-6 py-3.5">
               <button
                 type="button"
                 onClick={() => deleteVoucher(detailVoucher)}
@@ -2117,13 +2118,55 @@ function StoklarContent() {
               >
                 <Trash2 className="h-3.5 w-3.5" /> Fişi Sil
               </button>
-              <button
-                type="button"
-                onClick={() => setDetailVoucher(null)}
-                className="h-9 rounded-xl bg-[#0f294a] px-4 text-xs font-semibold text-white hover:bg-[#173a66] transition-colors"
-              >
-                Kapat
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const esc = (s: string) =>
+                      s
+                        .replace(/&/g, "&amp;")
+                        .replace(/</g, "&lt;")
+                        .replace(/>/g, "&gt;")
+                        .replace(/"/g, "&quot;");
+                    const linesHtml =
+                      detailVoucher.lines && detailVoucher.lines.length > 0
+                        ? detailVoucher.lines
+                            .map(
+                              (l, idx) => `
+                              <tr>
+                                <td>${idx + 1}</td>
+                                <td>${esc(l.stokKodu || "-")}</td>
+                                <td>${esc(l.stokAdi || "-")}</td>
+                                <td>${esc(l.seriNo || "-")}</td>
+                                <td style="text-align:right">${l.miktar}</td>
+                                <td style="text-align:right">${esc(formatMoney(l.birimFiyat || 0))}</td>
+                                <td style="text-align:right"><b>${esc(formatMoney(l.toplamTutar || l.tutar || 0))}</b></td>
+                              </tr>`
+                            )
+                            .join("")
+                        : `<tr><td colspan="7" style="text-align:center;color:#64748b">Kalem satırı bulunmuyor.</td></tr>`;
+                    const w = window.open("", "_blank", "width=900,height=700");
+                    if (!w) {
+                      window.print();
+                      return;
+                    }
+                    w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Stok Fişi - ${esc(formatVoucherNo(detailVoucher))}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:18px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.meta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0}.tot{margin-top:14px;text-align:right;font-size:13px}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Stok Fişi (${esc(formatVoucherNo(detailVoucher))})</h1><div>${esc(detailVoucher.fisTipi)} • Tarih: ${esc(formatDateTR(detailVoucher.tarih))} • Depo: ${esc(detailVoucher.depo || "Merkez Depo")}</div><div class="meta"><div><b>Firma / Müşteri:</b><br>${esc(getVoucherParty(detailVoucher))}</div><div><b>Belge / Fatura No:</b><br>${esc(detailVoucher.faturaNo || detailVoucher.irsaliyeNo || detailVoucher.siparisNo || "-")}</div><div><b>Açıklama:</b><br>${esc(detailVoucher.aciklama || "-")}</div></div><table><thead><tr><th>#</th><th>Stok Kodu</th><th>Ürün Adı</th><th>Seri No</th><th style="text-align:right">Miktar</th><th style="text-align:right">Birim Fiyat</th><th style="text-align:right">Toplam</th></tr></thead><tbody>${linesHtml}</tbody></table><div class="tot">Ara Toplam: <b>${esc(formatMoney(detailVoucher.tutar || 0))}</b> &nbsp;|&nbsp; KDV: <b>${esc(formatMoney(detailVoucher.kdv || 0))}</b> &nbsp;|&nbsp; Genel Toplam: <b>${esc(formatMoney(detailVoucher.genelToplam || detailVoucher.tutar || 0))}</b></div></body></html>`);
+                    w.document.close();
+                    w.focus();
+                    w.print();
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
+                >
+                  <Printer className="h-3.5 w-3.5" /> Yazdır
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailVoucher(null)}
+                  className="h-9 rounded-xl bg-[#0f294a] px-4 text-xs font-semibold text-white hover:bg-[#173a66] transition-colors"
+                >
+                  Kapat
+                </button>
+              </div>
             </div>
           </div>
         </div>
