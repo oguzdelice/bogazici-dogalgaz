@@ -10,6 +10,7 @@ import {
   MapPin,
   Phone,
   Plus,
+  Printer,
   Save,
   Search,
   Trash2,
@@ -1148,22 +1149,105 @@ function MusterilerContent() {
                   </button>
                 </div>
 
-                <div className="pb-3 flex items-center gap-2">
+                <div className="pb-3 flex flex-wrap items-center gap-2">
                   {activeTab === "satislar" ? (
-                    <Link
-                      href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
-                    </Link>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const esc = (s: string) =>
+                            s
+                              .replace(/&/g, "&amp;")
+                              .replace(/</g, "&lt;")
+                              .replace(/>/g, "&gt;")
+                              .replace(/"/g, "&quot;");
+                          const rowsHtml =
+                            customerSales.length === 0
+                              ? `<tr><td colspan="8" style="text-align:center;color:#64748b">Kayıtlı iş bulunmuyor.</td></tr>`
+                              : customerSales
+                                  .map((s) => {
+                                    const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+                                    return `<tr>
+                                      <td><b>${esc(s.saleNo)}</b></td>
+                                      <td>${esc(formatDateTR(s.saleDate))}</td>
+                                      <td>${esc(s.saleCode || "-")}</td>
+                                      <td>${esc(s.stageName || "-")}</td>
+                                      <td>${esc(s.ustasi || "-")}</td>
+                                      <td style="text-align:right">${esc(formatMoney(s.totalAmount || 0))}</td>
+                                      <td style="text-align:right">${esc(formatMoney(s.paidAmount || 0))}</td>
+                                      <td style="text-align:right"><b>${esc(formatMoney(rem))}</b></td>
+                                    </tr>`;
+                                  })
+                                  .join("");
+                          const w = window.open("", "_blank", "width=950,height=700");
+                          if (!w) {
+                            window.print();
+                            return;
+                          }
+                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Müşteri İşleri - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri İşleri & Satışları</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>İş No</th><th>Tarih</th><th>Kod</th><th>Aşama</th><th>Usta</th><th style="text-align:right">Tutar</th><th style="text-align:right">Ödenen</th><th style="text-align:right">Kalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Tutar: <b>${esc(formatMoney(customerTotals.total))}</b> &nbsp;|&nbsp; Ödenen: <b>${esc(formatMoney(customerTotals.paid))}</b> &nbsp;|&nbsp; Kalan: <b>${esc(formatMoney(customerTotals.remaining))}</b></div></body></html>`);
+                          w.document.close();
+                          w.focus();
+                          w.print();
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        <Printer className="h-3.5 w-3.5" /> Yazdır
+                      </button>
+                      <Link
+                        href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
+                      </Link>
+                    </>
                   ) : activeTab === "cari" ? (
-                    <button
-                      type="button"
-                      onClick={() => openCollectionModal()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                    >
-                      <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const esc = (s: string) =>
+                            s
+                              .replace(/&/g, "&amp;")
+                              .replace(/</g, "&lt;")
+                              .replace(/>/g, "&gt;")
+                              .replace(/"/g, "&quot;");
+                          const rowsHtml =
+                            customerVouchers.length === 0
+                              ? `<tr><td colspan="6" style="text-align:center;color:#64748b">Kayıtlı tahsilat / cari hareketi bulunmuyor.</td></tr>`
+                              : customerVouchers
+                                  .map(
+                                    (v) => `<tr>
+                                      <td>${esc(formatDateTR(v.fisTarihi))}</td>
+                                      <td>${esc(v.fisNo || "-")}</td>
+                                      <td>${esc(v.fisTuru || "-")}</td>
+                                      <td>${esc(v.odemeCinsi || "-")}</td>
+                                      <td>${esc(v.aciklama || "-")}</td>
+                                      <td style="text-align:right"><b>${esc(formatMoney(v.toplamTutar || v.tutar || 0))}</b></td>
+                                    </tr>`
+                                  )
+                                  .join("");
+                          const w = window.open("", "_blank", "width=950,height=700");
+                          if (!w) {
+                            window.print();
+                            return;
+                          }
+                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Cari & Tahsilat - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri Cari & Tahsilat Dökümü</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>Tarih</th><th>Fiş No</th><th>İşlem</th><th>Ödeme Cinsi</th><th>Açıklama</th><th style="text-align:right">Tutar</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Borç: <b>${esc(formatMoney(customerTotals.total))}</b> &nbsp;|&nbsp; Tahsil Edilen: <b>${esc(formatMoney(customerTotals.paid))}</b> &nbsp;|&nbsp; Kalan Bakiye: <b>${esc(formatMoney(customerTotals.remaining))}</b></div></body></html>`);
+                          w.document.close();
+                          w.focus();
+                          w.print();
+                        }}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        <Printer className="h-3.5 w-3.5" /> Yazdır
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCollectionModal()}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                      >
+                        <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="button"
