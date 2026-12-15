@@ -352,48 +352,50 @@ function MusterilerContent() {
       .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || ""));
   }, [allSales, selectedId]);
 
+  // Cari & Tahsilat hareketleri: İşler ve Satışlar (satisNo) ile karıştırılmaz
   const customerVouchers = useMemo(() => {
     if (!selectedCustomer) return [];
     const nameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
-    const saleNos = new Set(customerSales.map((s) => s.saleNo).filter(Boolean));
     return allAccountVouchers
       .filter((v) => {
-        if (v.satisNo && saleNos.has(v.satisNo)) return true;
+        if (v.satisNo && v.satisNo.trim() !== "") return false;
         if (nameLower && (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
         if (nameLower && (v.alacakliHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
         if (nameLower && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) return true;
         return false;
       })
       .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || ""));
-  }, [allAccountVouchers, selectedCustomer, customerSales]);
+  }, [allAccountVouchers, selectedCustomer]);
 
-  const customerTotals = useMemo(() => {
-    let salesTotal = 0;
-    let salesPaid = 0;
+  const salesTotals = useMemo(() => {
+    let total = 0;
+    let paid = 0;
     for (const s of customerSales) {
       if (s.iptal) continue;
-      salesTotal += s.totalAmount || 0;
-      salesPaid += s.paidAmount || 0;
+      total += s.totalAmount || 0;
+      paid += s.paidAmount || 0;
     }
-    let standaloneDebit = 0;
-    let voucherPaid = 0;
+    return { total, paid, remaining: Math.max(0, total - paid) };
+  }, [customerSales]);
+
+  const customerTotals = useMemo(() => {
+    let total = 0;
+    let paid = 0;
     for (const v of customerVouchers) {
       const amt = v.toplamTutar || v.tutar || 0;
       const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
-      if (ft.includes("borçlandırma") && !v.satisNo) {
-        standaloneDebit += amt;
-      } else if (ft.includes("tahsilat") || ft.includes("alacaklandırma")) {
-        voucherPaid += amt;
+      if (ft.includes("borç")) {
+        total += amt;
+      } else if (ft.includes("tahsilat") || ft.includes("alacak") || ft.includes("gelir")) {
+        paid += amt;
       }
     }
-    const total = salesTotal + standaloneDebit;
-    const paid = Math.max(salesPaid, voucherPaid);
     return {
       total,
       paid,
       remaining: Math.max(0, total - paid),
     };
-  }, [customerSales, customerVouchers]);
+  }, [customerVouchers]);
 
   const customerAddresses = useMemo(
     () => selectedCustomer?.addresses || [],
@@ -1184,7 +1186,7 @@ function MusterilerContent() {
                             window.print();
                             return;
                           }
-                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Müşteri İşleri - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@page{size:A4 landscape;margin:10mm}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri İşleri & Satışları</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>İş No</th><th>Tarih</th><th>Kod</th><th>Aşama</th><th>Usta</th><th style="text-align:right">Tutar</th><th style="text-align:right">Ödenen</th><th style="text-align:right">Kalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Tutar: <b>${esc(formatMoney(customerTotals.total))}</b> &nbsp;|&nbsp; Ödenen: <b>${esc(formatMoney(customerTotals.paid))}</b> &nbsp;|&nbsp; Kalan: <b>${esc(formatMoney(customerTotals.remaining))}</b></div></body></html>`);
+                          w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Müşteri İşleri - ${esc(selectedCustomer.fullName)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;font-size:12px}h1{font-size:17px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}th{background:#f1f5f9}.tot{margin-top:14px;text-align:right;font-size:13px}@page{size:A4 landscape;margin:10mm}@media print{body{padding:0}}</style></head><body><h1>Boğaziçi Doğalgaz — Müşteri İşleri & Satışları</h1><div><b>Müşteri:</b> ${esc(selectedCustomer.fullName)} (${esc(selectedCustomer.code)}) &nbsp;|&nbsp; <b>Tel:</b> ${esc(selectedCustomer.mobile || selectedCustomer.isTel || "-")} &nbsp;|&nbsp; <b>T.C.:</b> ${esc(selectedCustomer.tcKimlikNo || "-")}</div><table><thead><tr><th>İş No</th><th>Tarih</th><th>Kod</th><th>Aşama</th><th>Usta</th><th style="text-align:right">Tutar</th><th style="text-align:right">Ödenen</th><th style="text-align:right">Kalan</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="tot">Toplam Tutar: <b>${esc(formatMoney(salesTotals.total))}</b> &nbsp;|&nbsp; Ödenen: <b>${esc(formatMoney(salesTotals.paid))}</b> &nbsp;|&nbsp; Kalan: <b>${esc(formatMoney(salesTotals.remaining))}</b></div></body></html>`);
                           w.document.close();
                           w.focus();
                           w.print();
@@ -1376,49 +1378,18 @@ function MusterilerContent() {
                 {/* TAB 2: CARİ & TAHSİLAT */}
                 {activeTab === "cari" && (
                   <div className="space-y-5">
-                    {/* Balance Summary Strip */}
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
-                        <div className="text-xs font-medium text-slate-500">Toplam İş Tutarı</div>
-                        <div className="mt-1 text-lg font-bold text-slate-900">
-                          {formatMoney(customerTotals.total)}
-                        </div>
-                      </div>
-                      <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 p-4">
-                        <div className="text-xs font-medium text-emerald-700">Tahsil Edilen</div>
-                        <div className="mt-1 text-lg font-bold text-emerald-700">
-                          {formatMoney(customerTotals.paid)}
-                        </div>
-                      </div>
-                      <div
-                        className={`rounded-xl border p-4 ${
-                          customerTotals.remaining > 0
-                            ? "border-amber-200 bg-amber-50/60"
-                            : "border-slate-200/80 bg-slate-50/70"
-                        }`}
-                      >
-                        <div
-                          className={`text-xs font-medium ${
-                            customerTotals.remaining > 0 ? "text-amber-800" : "text-slate-500"
-                          }`}
-                        >
-                          Açık Bakiye
-                        </div>
-                        <div
-                          className={`mt-1 text-lg font-bold ${
-                            customerTotals.remaining > 0 ? "text-amber-700" : "text-slate-700"
-                          }`}
-                        >
-                          {formatMoney(customerTotals.remaining)}
-                        </div>
-                      </div>
-                    </div>
-
                     {/* Recent Customer Vouchers */}
                     <div>
-                      <h3 className="mb-3 text-sm font-semibold text-slate-800">
-                        Tahsilat &amp; Cari Hareketleri ({customerVouchers.length})
-                      </h3>
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-800">
+                          Cari &amp; Tahsilat Hareketleri ({customerVouchers.length})
+                        </h3>
+                        {customerTotals.remaining > 0 && (
+                          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200/80">
+                            Cari Kalan Bakiye: {formatMoney(customerTotals.remaining)}
+                          </span>
+                        )}
+                      </div>
                       {customerVouchers.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
                           Bu müşteriye ait henüz kayıtlı bir tahsilat hareketi yok.
