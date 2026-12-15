@@ -574,7 +574,7 @@ function buildReport(
       return {
         usesDate: true,
         summary: [],
-        headers: ["Usta", "Satış No", "Müşteri", "Adres", "İş Adımı", "İmalat Başlangıç", "İmalat Bitiş", "Bekleyen Adım", "Durum"],
+        headers: ["Usta", "Satış No", "Tarih", "Müşteri", "Adres", "İş Adımı", "İmalat Başlangıç", "İmalat Bitiş", "Bekleyen Adım", "Durum"],
         rows: list.map((s) => {
           const ustaId = s.ustasi ? companyIdByName.get(norm(s.ustasi)) : undefined;
           const pending = (s.steps || []).filter((st) => !st.tamamlandi).length;
@@ -582,6 +582,7 @@ function buildReport(
           return [
             s.ustasi ? { v: s.ustasi, href: ustaId ? companyHref(ustaId) : undefined, bold: true } : { v: "Atanmamış", badge: "rose" },
             { v: s.saleNo, href: saleHref(s.saleNo) },
+            { v: formatDateTR(s.saleDate) },
             { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
             { v: s.satisAdresi || s.neighborhood || "-" },
             { v: s.stageName || "-" },
