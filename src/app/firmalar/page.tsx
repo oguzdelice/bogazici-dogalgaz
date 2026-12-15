@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRightLeft,
   Briefcase,
@@ -20,7 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import { formatPhoneTR } from "@/lib/input-format";
+import { MoneyInput } from "@/components/MoneyInput";
+import { formatPhoneTR, parseMoneyTR } from "@/lib/input-format";
 import type {
   AccountVoucher,
   CompanyRecord,
@@ -211,7 +212,13 @@ function nextVoucherNo(fisNos: string[]): string {
 
 function FirmalarContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const araParam = searchParams.get("ara") || "";
+  const yeniParam = searchParams.get("yeni");
+  const idParam = searchParams.get("id");
+  const parsedIdParam =
+    idParam && Number.isFinite(Number(idParam)) ? Number(idParam) : null;
 
   const { data, refresh, showToast, confirmDelete } = useGasPro();
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
@@ -231,8 +238,8 @@ function FirmalarContent() {
     setPage(1);
   }
 
-  // Create / Edit Modal
-  const [companyModalOpen, setCompanyModalOpen] = useState(false);
+  // Create / Edit Modal (?yeni=1 opens a fresh "Yeni Firma / Usta" form)
+  const [companyModalOpen, setCompanyModalOpen] = useState(yeniParam === "1");
   const [form, setForm] = useState(EMPTY_FORM);
   const [savingCompany, setSavingCompany] = useState(false);
 
@@ -244,9 +251,56 @@ function FirmalarContent() {
   const [payNote, setPayNote] = useState("");
   const [savingPayment, setSavingPayment] = useState(false);
 
-  // Company History Drawer / Modal
-  const [historyTarget, setHistoryTarget] = useState<CompanyRecord | null>(null);
+  // Company History Drawer (?id=<id> opens that firm's Cari Hesap Dökümü)
+  const [historyTargetId, setHistoryTargetId] = useState<number | null>(parsedIdParam);
   const [historyTab, setHistoryTab] = useState<HistoryTab>("transfers");
+  const historyTarget = useMemo(
+    () =>
+      historyTargetId === null
+        ? null
+        : companies.find((c) => c.id === historyTargetId) || null,
+    [companies, historyTargetId]
+  );
+
+  // Sync sidebar URL params (?yeni=1, ?id=) during render without setState-in-effect
+  const [prevYeni, setPrevYeni] = useState(yeniParam);
+  if (prevYeni !== yeniParam) {
+    setPrevYeni(yeniParam);
+    if (yeniParam === "1") {
+      setForm(EMPTY_FORM);
+      setCompanyModalOpen(true);
+    }
+  }
+  const [prevId, setPrevId] = useState(parsedIdParam);
+  if (prevId !== parsedIdParam) {
+    setPrevId(parsedIdParam);
+    if (parsedIdParam !== null) {
+      setHistoryTab("transfers");
+      setHistoryTargetId(parsedIdParam);
+    }
+  }
+
+  // Remove one-shot params from the URL so the same sidebar link can be clicked again
+  const stripUrlParam = useCallback(
+    (key: string) => {
+      if (!searchParams.has(key)) return;
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete(key);
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [searchParams, router, pathname]
+  );
+
+  const closeCompanyModal = useCallback(() => {
+    setCompanyModalOpen(false);
+    stripUrlParam("yeni");
+  }, [stripUrlParam]);
+
+  const closeHistory = useCallback(() => {
+    setHistoryTargetId(null);
+    stripUrlParam("id");
+  }, [stripUrlParam]);
 
   // Close modals on Escape
   useEffect(() => {
@@ -254,13 +308,13 @@ function FirmalarContent() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (payTarget) setPayTarget(null);
-        else if (companyModalOpen) setCompanyModalOpen(false);
-        else if (historyTarget) setHistoryTarget(null);
+        else if (companyModalOpen) closeCompanyModal();
+        else if (historyTarget) closeHistory();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [companyModalOpen, payTarget, historyTarget]);
+  }, [companyModalOpen, payTarget, historyTarget, closeCompanyModal, closeHistory]);
 
   const filteredCompanies = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr-TR");
@@ -304,7 +358,7 @@ function FirmalarContent() {
     else if (hist.stocks.length > 0) setHistoryTab("stocks");
     else if (hist.sales.length > 0) setHistoryTab("sales");
     else setHistoryTab("transfers");
-    setHistoryTarget(c);
+    setHistoryTargetId(c.id);
   };
 
   const openCreateModal = () => {
@@ -372,7 +426,7 @@ function FirmalarContent() {
       });
       if (!res.ok) throw new Error("Kayıt başarısız");
 
-      setCompanyModalOpen(false);
+      closeCompanyModal();
       setForm(EMPTY_FORM);
       await refresh();
       showToast(isEdit ? "Usta / Firma bilgileri güncellendi." : "Yeni Usta / Firma eklendi.");
@@ -399,7 +453,7 @@ function FirmalarContent() {
   const handleSavePayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!payTarget) return;
-    const numericAmount = Number(payAmount);
+    const numericAmount = parseMoneyTR(payAmount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       showToast("Lütfen geçerli bir ödeme tutarı giriniz.");
       return;
@@ -685,7 +739,7 @@ function FirmalarContent() {
       {companyModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setCompanyModalOpen(false)}
+          onClick={closeCompanyModal}
         >
           <div
             className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
@@ -702,7 +756,7 @@ function FirmalarContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setCompanyModalOpen(false)}
+                onClick={closeCompanyModal}
                 aria-label="Modalı kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
@@ -809,7 +863,7 @@ function FirmalarContent() {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setCompanyModalOpen(false)}
+                  onClick={closeCompanyModal}
                   className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Vazgeç
@@ -831,7 +885,7 @@ function FirmalarContent() {
       {historyTarget && activeHistory && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs"
-          onClick={() => setHistoryTarget(null)}
+          onClick={closeHistory}
         >
           <div
             className="flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl"
@@ -873,7 +927,7 @@ function FirmalarContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHistoryTarget(null)}
+                  onClick={closeHistory}
                   aria-label="Geçmiş panelini kapat"
                   className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                 >
@@ -1456,14 +1510,11 @@ function FirmalarContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Tutar (₺) *
                 </label>
-                <input
-                  type="number"
+                <MoneyInput
                   required
-                  min="0.01"
-                  step="any"
                   value={payAmount}
-                  onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="0,00"
+                  onValueChange={(formatted) => setPayAmount(formatted)}
+                  placeholder="Örn: 48.000"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-blue-500"
                 />
               </div>

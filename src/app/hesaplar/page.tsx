@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import { MoneyInput } from "@/components/MoneyInput";
 import type { AccountItem, AccountVoucher } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
@@ -295,19 +296,56 @@ function getInitialModalKind(yeniParam: string | null, tabParam: string | null):
 
 function getInitialTab(tabParam: string | null): TabKey {
   if (tabParam === "cari") return "cari";
-  if (tabParam === "cek" || tabParam === "senet") return "cek";
+  if (tabParam === "kasa") return "kasa";
+  if (tabParam === "cek" || tabParam === "senet" || tabParam === "ceksenet") return "cek";
   return "hareketler";
+}
+
+type VoucherTypeFilter = "all" | "income" | "expense" | "debit" | "cek" | "ciro" | "usta";
+
+/**
+ * Sidebar `?sekme=` -> tab + voucher filter:
+ * tahsilat -> Tüm İşlemler (Tahsilat / Gelir), odeme -> Tüm İşlemler (Ödeme / Gider),
+ * borclandirma -> Tüm İşlemler (Borçlandırma), ceksenet -> Çek & Senet / Ciro, cari / kasa / hareketler.
+ */
+function getSekmeTarget(
+  sekmeParam: string | null
+): { tab: TabKey; filter: VoucherTypeFilter } | null {
+  switch (sekmeParam) {
+    case "tahsilat":
+      return { tab: "hareketler", filter: "income" };
+    case "odeme":
+      return { tab: "hareketler", filter: "expense" };
+    case "borclandirma":
+      return { tab: "hareketler", filter: "debit" };
+    case "ceksenet":
+    case "cek":
+    case "senet":
+      return { tab: "cek", filter: "all" };
+    case "cari":
+      return { tab: "cari", filter: "all" };
+    case "kasa":
+      return { tab: "kasa", filter: "all" };
+    case "hareketler":
+      return { tab: "hareketler", filter: "all" };
+    default:
+      return null;
+  }
 }
 
 function HesaplarContent() {
   const searchParams = useSearchParams();
   const yeniParam = searchParams.get("yeni");
   const tabParam = searchParams.get("tab");
+  const sekmeParam = searchParams.get("sekme");
+  const sekmeTarget = getSekmeTarget(sekmeParam);
 
   const { data, refresh, showToast, confirmDelete } = useGasPro();
 
   const initialModalKind = getInitialModalKind(yeniParam, tabParam);
-  const [activeTab, setActiveTab] = useState<TabKey>(() => getInitialTab(tabParam));
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    () => sekmeTarget?.tab ?? getInitialTab(tabParam)
+  );
 
   // Modals
   const [voucherModalOpen, setVoucherModalOpen] = useState<boolean>(initialModalKind !== null);
@@ -337,13 +375,13 @@ function HesaplarContent() {
 
   // Filters - Tüm Hareketler
   const [voucherQuery, setVoucherQuery] = useState("");
-  const [voucherTypeFilter, setVoucherTypeFilter] = useState<
-    "all" | "income" | "expense" | "debit" | "cek" | "ciro" | "usta"
-  >("all");
+  const [voucherTypeFilter, setVoucherTypeFilter] = useState<VoucherTypeFilter>(
+    () => sekmeTarget?.filter ?? "all"
+  );
   const [voucherPage, setVoucherPage] = useState(1);
 
   // Sync URL query params cleanly during render
-  const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}`;
+  const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}|${sekmeParam ?? ""}`;
   const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
   if (prevUrlKey !== urlKey) {
     setPrevUrlKey(urlKey);
@@ -360,6 +398,16 @@ function HesaplarContent() {
     }
     if (tabParam && ["kasa", "cari", "cek", "hareketler"].includes(tabParam)) {
       setActiveTab(tabParam as TabKey);
+    }
+    if (sekmeTarget) {
+      setActiveTab(sekmeTarget.tab);
+      setVoucherTypeFilter(sekmeTarget.filter);
+      setVoucherPage(1);
+    } else if (!tabParam && prevUrlKey.split("|")[2]) {
+      // Left a ?sekme= submenu for plain /hesaplar -> back to default view
+      setActiveTab("hareketler");
+      setVoucherTypeFilter("all");
+      setVoucherPage(1);
     }
   }
 
@@ -2139,12 +2187,12 @@ function HesaplarContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Tutar (₺) *
                 </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
+                <MoneyInput
                   required
                   value={voucherForm.tutar}
-                  onChange={(e) => setVoucherForm((prev) => ({ ...prev, tutar: e.target.value }))}
+                  onValueChange={(formatted) =>
+                    setVoucherForm((prev) => ({ ...prev, tutar: formatted }))
+                  }
                   placeholder="Örn: 48.000"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-teal-500"
                 />
@@ -2394,12 +2442,12 @@ function HesaplarContent() {
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Borç Tutarı (₺) *
                   </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
+                  <MoneyInput
                     required
                     value={debitForm.tutar}
-                    onChange={(e) => setDebitForm((prev) => ({ ...prev, tutar: e.target.value }))}
+                    onValueChange={(formatted) =>
+                      setDebitForm((prev) => ({ ...prev, tutar: formatted }))
+                    }
                     placeholder="Örn: 48.000"
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-amber-500"
                   />
@@ -2593,13 +2641,11 @@ function HesaplarContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Tutar (₺) *
                 </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
+                <MoneyInput
                   required
                   value={instrumentForm.tutar}
-                  onChange={(e) =>
-                    setInstrumentForm((prev) => ({ ...prev, tutar: e.target.value }))
+                  onValueChange={(formatted) =>
+                    setInstrumentForm((prev) => ({ ...prev, tutar: formatted }))
                   }
                   placeholder="Örn: 35.000"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-indigo-500"
@@ -2963,43 +3009,6 @@ function VoucherTypeBadge({ fisTuru }: { fisTuru: string }) {
       {income ? <ArrowDownLeft className="h-3 w-3" /> : <ArrowUpRight className="h-3 w-3" />}
       {fisTuru}
     </span>
-  );
-}
-
-function SummaryCard({
-  title,
-  value,
-  subtitle,
-  icon,
-  iconBg,
-  accentClass,
-  valueColor,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  accentClass?: string;
-  valueColor: string;
-}) {
-  return (
-    <div
-      className={`rounded-2xl border p-5 shadow-xs ${
-        accentClass || "border-slate-200/80 bg-white"
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-600">{title}</p>
-          <p className={`mt-2 text-2xl font-bold tracking-tight ${valueColor}`}>{value}</p>
-          <p className="mt-1 text-xs text-slate-500">{subtitle}</p>
-        </div>
-        <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
-          {icon}
-        </div>
-      </div>
-    </div>
   );
 }
 

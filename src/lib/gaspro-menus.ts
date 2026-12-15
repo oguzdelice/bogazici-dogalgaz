@@ -1,8 +1,17 @@
+export interface NavSubItem {
+  id: string;
+  label: string;
+  href: string;
+  /** Marks the place where live (non-empty) sale job steps are injected in the sidebar. */
+  slot?: "sale-steps";
+}
+
 export interface MainNavItem {
   id: string;
   label: string;
   href: string;
   badgeKey?: "activeSales";
+  children?: NavSubItem[];
 }
 
 export interface SearchOption {
@@ -18,15 +27,177 @@ export interface TreeStageItem {
   tags?: string[];
 }
 
+/**
+ * Gerçek iş akışı sırası (legacy menu.aspx sol menü ağacı) — Satışlar altındaki
+ * canlı SİDAŞ iş adımları bu sırayla listelenir.
+ */
+export const SALE_STEP_MENU_ORDER: number[] = [
+  2, 1, 4, 5, 7, 35, 8, 9, 30, 24, 3, 31, 12, 13, 14, 15, 19, 18, 22, 21, 29,
+];
+
+/** Legacy `menu.aspx` sol menüsünün birebir sırası (16 ana başlık, her biri açılır alt menülü). */
 export const MAIN_NAV_ITEMS: MainNavItem[] = [
-  { id: "ana-sayfa", label: "Ana Sayfa", href: "/" },
-  { id: "satislar", label: "İşler & Satışlar", href: "/satislar", badgeKey: "activeSales" },
-  { id: "musteriler", label: "Müşteriler", href: "/musteriler" },
-  { id: "stoklar", label: "Stok & Depo", href: "/stoklar" },
-  { id: "kasa", label: "Kasa", href: "/kasa" },
-  { id: "hesaplar", label: "Ön Muhasebe", href: "/hesaplar" },
-  { id: "firmalar", label: "Ustalar & Firmalar", href: "/firmalar" },
-  { id: "ayarlar", label: "Ayarlar", href: "/ayarlar" },
+  { id: "ana-sayfa", label: "İş Paneli (Ana Sayfa)", href: "/" },
+  {
+    id: "gorusmeler",
+    label: "Görüşmeler",
+    href: "/modul/gorusmeler",
+    children: [
+      { id: "gorusme-yeni", label: "Yeni Görüşme", href: "/modul/gorusmeler?yeni=1" },
+      { id: "gorusme-liste", label: "Görüşme Listesi", href: "/modul/gorusmeler" },
+      { id: "gorusme-adres", label: "Adres Kartları", href: "/modul/gorusmeler?sekme=adres" },
+    ],
+  },
+  {
+    id: "musteriler",
+    label: "Müşteriler",
+    href: "/musteriler",
+    children: [
+      { id: "musteri-kartlari", label: "Müşteri Kartları", href: "/musteriler" },
+      { id: "musteri-yeni", label: "Yeni Müşteri", href: "/musteriler?yeni=1" },
+      { id: "musteri-rapor", label: "Müşteri Raporu", href: "/raporlar?tur=musteri" },
+    ],
+  },
+  {
+    id: "teklifler",
+    label: "Teklifler",
+    href: "/modul/teklifler",
+    children: [
+      { id: "teklif-yeni", label: "Yeni Teklif", href: "/modul/teklifler?yeni=1" },
+      { id: "teklif-aktif", label: "Aktif Teklifler", href: "/modul/teklifler?durum=aktif" },
+      { id: "teklif-kapali", label: "Kapanmış Teklifler", href: "/modul/teklifler?durum=kapali" },
+    ],
+  },
+  {
+    id: "satislar",
+    label: "Satışlar",
+    href: "/satislar",
+    badgeKey: "activeSales",
+    children: [
+      { id: "satis-yeni", label: "Yeni Satış", href: "/satislar?yeni=1" },
+      { id: "satis-aktif", label: "Aktif Satış Listesi", href: "/satislar?durum=aktif" },
+      { id: "satis-kapali", label: "Kapanmış Satış Listesi", href: "/satislar?durum=tamam" },
+      { id: "satis-adimlari", label: "İş Adımları", href: "/satislar", slot: "sale-steps" },
+      { id: "satis-kampanya", label: "Kampanya Kaydı", href: "/modul/kampanyalar" },
+      { id: "satis-rapor", label: "Satış Raporu", href: "/raporlar?tur=satis" },
+      { id: "satis-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
+    ],
+  },
+  {
+    id: "sikayetler",
+    label: "Şikayetler",
+    href: "/modul/sikayetler",
+    children: [
+      { id: "sikayet-yeni", label: "Yeni Şikayet", href: "/modul/sikayetler?yeni=1" },
+      { id: "sikayet-aktif", label: "Aktif Şikayet Listesi", href: "/modul/sikayetler" },
+    ],
+  },
+  {
+    id: "stoklar",
+    label: "Stoklar",
+    href: "/stoklar",
+    children: [
+      { id: "stok-kartlari", label: "Stok Kartları", href: "/stoklar" },
+      { id: "stok-fis", label: "Stok Giriş/Çıkış Fişi", href: "/stoklar?sekme=fis" },
+      { id: "stok-fisler", label: "Stok Fişi Listesi", href: "/stoklar?sekme=fisler" },
+      { id: "stok-hareket", label: "Stok Hareket Raporu", href: "/stoklar?sekme=hareket" },
+      { id: "stok-siparis", label: "Siparişler", href: "/modul/siparisler" },
+      { id: "stok-sevk", label: "Sevk Planı", href: "/raporlar?tur=stok-sevk" },
+    ],
+  },
+  {
+    id: "hesaplar",
+    label: "Hesaplar",
+    href: "/hesaplar",
+    children: [
+      { id: "hesap-kasa", label: "Kasa & Banka", href: "/kasa" },
+      { id: "hesap-cari", label: "Ön Muhasebe & Cari", href: "/hesaplar" },
+      { id: "hesap-tahsilat", label: "Tahsilat & Ödeme", href: "/hesaplar?sekme=tahsilat" },
+      { id: "hesap-borc", label: "Borçlandırma", href: "/hesaplar?sekme=borclandirma" },
+      { id: "hesap-cek", label: "Çek/Senet & Ciro", href: "/hesaplar?sekme=ceksenet" },
+      { id: "hesap-musteri-acik", label: "Müşteri Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
+      { id: "hesap-firma-acik", label: "Firma/Usta Açık Hesaplar", href: "/raporlar?tur=firma-acik" },
+    ],
+  },
+  {
+    id: "servis",
+    label: "Servis",
+    href: "/modul/servis",
+    children: [
+      { id: "servis-yeni", label: "Yeni Servis", href: "/modul/servis?yeni=1" },
+      { id: "servis-aktif", label: "Aktif Servisler", href: "/modul/servis?durum=aktif" },
+      { id: "servis-kapali", label: "Kapanmış Servisler", href: "/modul/servis?durum=kapali" },
+    ],
+  },
+  {
+    id: "firmalar",
+    label: "Firmalar",
+    href: "/firmalar",
+    children: [
+      { id: "firma-liste", label: "Firma / Usta Listesi & Cari Döküm", href: "/firmalar" },
+      { id: "firma-yeni", label: "Yeni Firma / Usta", href: "/firmalar?yeni=1" },
+    ],
+  },
+  {
+    id: "gorevler",
+    label: "Görevler",
+    href: "/modul/gorevler",
+    children: [
+      { id: "gorev-yeni", label: "Yeni Görev", href: "/modul/gorevler?yeni=1" },
+      { id: "gorev-aktif", label: "Aktif Görevler", href: "/modul/gorevler?durum=aktif" },
+      { id: "gorev-kapali", label: "Kapanmış Görevler", href: "/modul/gorevler?durum=kapali" },
+    ],
+  },
+  {
+    id: "kataloglar",
+    label: "Kataloglar",
+    href: "/kataloglar",
+    children: [
+      { id: "katalog-is-kodlari", label: "Satış Kodları & İş Adımları", href: "/ayarlar?sekme=is-kodlari" },
+      { id: "katalog-tanim", label: "Katalog Tanımları", href: "/kataloglar" },
+      { id: "katalog-kullanici", label: "Kullanıcı Yönetimi", href: "/ayarlar" },
+    ],
+  },
+  {
+    id: "anketler",
+    label: "Anketler",
+    href: "/modul/anketler",
+    children: [{ id: "anket-yonetim", label: "Anket Yönetimi", href: "/modul/anketler" }],
+  },
+  {
+    id: "raporlar",
+    label: "Raporlar",
+    href: "/raporlar",
+    children: [
+      { id: "rapor-kasa", label: "Günlük Kasa Raporu", href: "/raporlar?tur=kasa" },
+      { id: "rapor-nakit", label: "Nakit Akışı", href: "/raporlar?tur=nakit" },
+      { id: "rapor-satis", label: "Satış Analizleri", href: "/raporlar?tur=satis" },
+      { id: "rapor-stok", label: "Günlük Stok Raporu", href: "/raporlar?tur=stok" },
+      { id: "rapor-stok-sevk", label: "Stok Sevk Planı", href: "/raporlar?tur=stok-sevk" },
+      { id: "rapor-ceksenet", label: "Ödenmeyen Çek/Senet Vadeleri", href: "/raporlar?tur=ceksenet" },
+      { id: "rapor-acik", label: "Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
+      { id: "rapor-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
+    ],
+  },
+  {
+    id: "sms",
+    label: "SMS",
+    href: "/modul/sms",
+    children: [
+      { id: "sms-dogum", label: "Doğum Günü Mesajı", href: "/modul/sms?sekme=dogumgunu" },
+      { id: "sms-odeme", label: "Ödeme Hatırlatma", href: "/modul/sms?sekme=odeme" },
+      { id: "sms-kalip", label: "SMS Kalıpları", href: "/modul/sms?sekme=kaliplar" },
+    ],
+  },
+  {
+    id: "yardim",
+    label: "Yardım",
+    href: "/ayarlar",
+    children: [
+      { id: "yardim-ayarlar", label: "Sistem Ayarları", href: "/ayarlar" },
+      { id: "yardim-sifre", label: "Şifre Değiştirme", href: "/ayarlar?sekme=sifre" },
+    ],
+  },
 ];
 
 export const SEARCH_OPTIONS: SearchOption[] = [

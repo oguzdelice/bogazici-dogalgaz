@@ -19,8 +19,9 @@ import {
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
+import { MoneyInput } from "@/components/MoneyInput";
 import { getStepsForSaleCode } from "@/lib/gaspro-menus";
-import { formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
+import { formatMoneyTR, formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
 import type {
   AccountItem,
   Customer,
@@ -160,8 +161,7 @@ export function parseAmount(raw: string | number | null | undefined): number {
 }
 
 function formatAmountInput(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return "";
-  return Math.round(n).toLocaleString("tr-TR");
+  return formatMoneyTR(n);
 }
 
 function escapeHtml(val: string): string {
@@ -695,20 +695,19 @@ export function SaleDetailDrawer({
     setStageName(nextStage.stageName);
   };
 
-  const handleTotalAmountInputChange = (raw: string) => {
-    setTotalAmountStr(raw);
-    const parsed = parseAmount(raw);
-    setTotalAmount(parsed);
+  const handleTotalAmountInputChange = (formatted: string, amount: number) => {
+    setTotalAmountStr(formatted);
+    setTotalAmount(Math.max(0, amount));
   };
 
-  const handlePesinatInputChange = (raw: string) => {
-    setPesinatStr(raw);
-    setPesinatTutar(parseAmount(raw));
+  const handlePesinatInputChange = (formatted: string, amount: number) => {
+    setPesinatStr(formatted);
+    setPesinatTutar(Math.max(0, amount));
   };
 
-  const handleUstaHakedisInputChange = (raw: string) => {
-    setUstaHakedisStr(raw);
-    setUstaHakedis(parseAmount(raw));
+  const handleUstaHakedisInputChange = (formatted: string, amount: number) => {
+    setUstaHakedisStr(formatted);
+    setUstaHakedis(Math.max(0, amount));
   };
 
   // Inline "+ Hızlı Müşteri Ekle"
@@ -2211,15 +2210,10 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Anlaşma Toplam Tutarı (₺)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       value={totalAmountStr}
-                      onChange={(e) =>
-                        handleTotalAmountInputChange(e.target.value)
-                      }
-                      onBlur={() =>
-                        setTotalAmountStr(formatAmountInput(totalAmount))
+                      onValueChange={(formatted, amount) =>
+                        handleTotalAmountInputChange(formatted, amount)
                       }
                       placeholder="Örn: 48.000"
                       className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-right text-base font-bold text-[#0f294a] focus:border-blue-500 focus:outline-none"
@@ -2359,18 +2353,10 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Tahsilat Tutarı (₺)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       required
                       value={collectAmount}
-                      onChange={(e) => setCollectAmount(e.target.value)}
-                      onBlur={() => {
-                        const parsed = parseAmount(collectAmount);
-                        if (parsed > 0) {
-                          setCollectAmount(formatAmountInput(parsed));
-                        }
-                      }}
+                      onValueChange={(formatted) => setCollectAmount(formatted)}
                       placeholder="Örn: 8.000"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold focus:border-emerald-500 focus:outline-none"
                     />
@@ -2482,13 +2468,10 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Peşinat (₺)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       value={pesinatStr}
-                      onChange={(e) => handlePesinatInputChange(e.target.value)}
-                      onBlur={() =>
-                        setPesinatStr(formatAmountInput(pesinatTutar))
+                      onValueChange={(formatted, amount) =>
+                        handlePesinatInputChange(formatted, amount)
                       }
                       placeholder="Örn: 8.000"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-semibold"
@@ -2622,13 +2605,11 @@ export function SaleDetailDrawer({
                               />
                             </td>
                             <td className="px-3 py-2 text-right">
-                              <input
-                                type="text"
-                                inputMode="decimal"
+                              <MoneyInput
                                 aria-label="Taksit tutarı"
                                 value={p.tutar}
-                                onChange={(e) => {
-                                  const val = parseAmount(e.target.value);
+                                onValueChange={(_formatted, amount) => {
+                                  const val = Math.max(0, amount);
                                   setPayments((prev) =>
                                     prev.map((row, i) =>
                                       i === idx ? { ...row, tutar: val } : row
@@ -2718,15 +2699,10 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Usta Hakediş Tutarı (₺)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       value={ustaHakedisStr}
-                      onChange={(e) =>
-                        handleUstaHakedisInputChange(e.target.value)
-                      }
-                      onBlur={() =>
-                        setUstaHakedisStr(formatAmountInput(ustaHakedis))
+                      onValueChange={(formatted, amount) =>
+                        handleUstaHakedisInputChange(formatted, amount)
                       }
                       placeholder="Örn: 5.000"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold text-[#0f294a] focus:border-blue-500 focus:outline-none"
@@ -2945,16 +2921,16 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Birim Fiyat (₺)
                     </label>
-                    <input
-                      type="number"
-                      min={0}
+                    <MoneyInput
+                      aria-label="Birim fiyat"
                       value={newMat.tutari}
-                      onChange={(e) =>
+                      onValueChange={(_formatted, amount) =>
                         setNewMat((p) => ({
                           ...p,
-                          tutari: Number(e.target.value),
+                          tutari: Math.max(0, amount),
                         }))
                       }
+                      placeholder="0"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-right text-sm focus:border-blue-500 focus:outline-none"
                     />
                   </div>
@@ -3088,16 +3064,11 @@ export function SaleDetailDrawer({
                                 />
                               </td>
                               <td className="px-3.5 py-2.5 text-right">
-                                <input
-                                  type="number"
-                                  min={0}
+                                <MoneyInput
                                   aria-label={`${m.adi} birim fiyatı`}
                                   value={m.tutari}
-                                  onChange={(e) => {
-                                    const val = Math.max(
-                                      0,
-                                      Number(e.target.value) || 0
-                                    );
+                                  onValueChange={(_formatted, amount) => {
+                                    const val = Math.max(0, amount);
                                     setMaterials((prev) =>
                                       prev.map((row, i) =>
                                         i === idx
@@ -3188,11 +3159,13 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Mal Maliyeti (₺)
                     </label>
-                    <input
-                      type="number"
-                      min={0}
+                    <MoneyInput
+                      aria-label="Mal maliyeti"
                       value={malMaliyeti}
-                      onChange={(e) => setMalMaliyeti(Number(e.target.value))}
+                      onValueChange={(_formatted, amount) =>
+                        setMalMaliyeti(Math.max(0, amount))
+                      }
+                      placeholder="0"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
                     />
                   </div>
@@ -3200,15 +3173,10 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Usta Hakedişi (₺)
                     </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       value={ustaHakedisStr}
-                      onChange={(e) =>
-                        handleUstaHakedisInputChange(e.target.value)
-                      }
-                      onBlur={() =>
-                        setUstaHakedisStr(formatAmountInput(ustaHakedis))
+                      onValueChange={(formatted, amount) =>
+                        handleUstaHakedisInputChange(formatted, amount)
                       }
                       placeholder="0"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
@@ -3218,11 +3186,13 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Ek Giderler (₺)
                     </label>
-                    <input
-                      type="number"
-                      min={0}
+                    <MoneyInput
+                      aria-label="Ek giderler"
                       value={ekGider}
-                      onChange={(e) => setEkGider(Number(e.target.value))}
+                      onValueChange={(_formatted, amount) =>
+                        setEkGider(Math.max(0, amount))
+                      }
+                      placeholder="0"
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
                     />
                   </div>

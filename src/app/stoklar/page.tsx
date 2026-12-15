@@ -121,8 +121,8 @@ function getVoucherParty(v: StockVoucher): string {
 }
 
 function resolveTabParam(tabParam: string | null): MainTab {
-  if (tabParam === "fisler") return "fisler";
-  if (tabParam === "rapor") return "rapor";
+  if (tabParam === "fisler" || tabParam === "fis") return "fisler";
+  if (tabParam === "rapor" || tabParam === "hareket") return "rapor";
   return "kartlar";
 }
 
@@ -140,7 +140,7 @@ function nextStockCode(codes: string[]): string {
 
 function StoklarContent() {
   const searchParams = useSearchParams();
-  const tabParam = searchParams.get("tab");
+  const tabParam = searchParams.get("sekme") || searchParams.get("tab");
 
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
@@ -160,8 +160,8 @@ function StoklarContent() {
   const [reportPage, setReportPage] = useState(1);
 
   // Unified Modal state (Product Create/Edit OR Stock Entry/Exit)
-  const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<ModalMode>("product");
+  const [modalOpen, setModalOpen] = useState(tabParam === "fis");
+  const [modalMode, setModalMode] = useState<ModalMode>(tabParam === "fis" ? "movement" : "product");
   const [saving, setSaving] = useState(false);
   const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT);
   const [movementForm, setMovementForm] = useState<MovementFormState>({
@@ -177,11 +177,15 @@ function StoklarContent() {
   // Stock Voucher Detail Modal state
   const [detailVoucher, setDetailVoucher] = useState<StockVoucher | null>(null);
 
-  // Sync URL ?tab=fisler / ?tab=rapor cleanly without setState-in-effect
+  // Sync URL ?sekme= / ?tab= cleanly without setState-in-effect
   const [prevTabParam, setPrevTabParam] = useState(tabParam);
   if (prevTabParam !== tabParam) {
     setPrevTabParam(tabParam);
     setActiveTab(resolveTabParam(tabParam));
+    if (tabParam === "fis") {
+      setModalMode("movement");
+      setModalOpen(true);
+    }
   }
 
   // Close open modals on Escape key

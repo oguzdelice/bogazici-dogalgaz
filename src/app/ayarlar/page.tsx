@@ -1195,7 +1195,7 @@ export default function AyarlarPage() {
   const searchParams = useSearchParams();
   const { currentUser } = useGasPro();
   const isAdmin = currentUser?.role === "ADMIN";
-  const tabParam = searchParams.get("tab");
+  const tabParam = searchParams.get("sekme") || searchParams.get("tab");
   const initialTab =
     tabParam === "is-kodlari" ||
     tabParam === "kullanicilar" ||

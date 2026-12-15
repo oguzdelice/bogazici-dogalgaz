@@ -5,26 +5,39 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  BarChart3,
+  BookOpen,
   Briefcase,
   Building2,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   FileSpreadsheet,
+  FileText,
   Flame,
+  HelpCircle,
   Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Package,
+  PhoneCall,
   Printer,
   Search,
-  Settings,
   User,
   Users,
-  Wallet,
+  Wrench,
   X,
 } from "lucide-react";
-import { MAIN_NAV_ITEMS, SEARCH_OPTIONS, STANDARD_STEP_LIBRARY } from "@/lib/gaspro-menus";
+import {
+  MAIN_NAV_ITEMS,
+  SALE_CODE_STEP_TEMPLATES,
+  SALE_STEP_MENU_ORDER,
+  SEARCH_OPTIONS,
+  STANDARD_STEP_LIBRARY,
+  type MainNavItem,
+} from "@/lib/gaspro-menus";
 import { useGasPro } from "@/components/GasProContext";
 import type { AccountItem, CompanyRecord, Customer, Sale } from "@/types/gaspro";
 
@@ -39,61 +52,108 @@ interface SearchResult {
 
 const NAV_ICONS: Record<string, React.ReactNode> = {
   "ana-sayfa": <LayoutDashboard className="h-4 w-4 shrink-0" />,
-  satislar: <Briefcase className="h-4 w-4 shrink-0" />,
+  gorusmeler: <PhoneCall className="h-4 w-4 shrink-0" />,
   musteriler: <Users className="h-4 w-4 shrink-0" />,
+  teklifler: <FileText className="h-4 w-4 shrink-0" />,
+  satislar: <Briefcase className="h-4 w-4 shrink-0" />,
+  sikayetler: <AlertTriangle className="h-4 w-4 shrink-0" />,
   stoklar: <Package className="h-4 w-4 shrink-0" />,
-  kasa: <Wallet className="h-4 w-4 shrink-0" />,
   hesaplar: <Landmark className="h-4 w-4 shrink-0" />,
+  servis: <Wrench className="h-4 w-4 shrink-0" />,
   firmalar: <Building2 className="h-4 w-4 shrink-0" />,
-  ayarlar: <Settings className="h-4 w-4 shrink-0" />,
+  gorevler: <ClipboardList className="h-4 w-4 shrink-0" />,
+  kataloglar: <BookOpen className="h-4 w-4 shrink-0" />,
+  anketler: <ClipboardList className="h-4 w-4 shrink-0" />,
+  raporlar: <BarChart3 className="h-4 w-4 shrink-0" />,
+  sms: <MessageSquare className="h-4 w-4 shrink-0" />,
+  yardim: <HelpCircle className="h-4 w-4 shrink-0" />,
 };
 
-const NAV_ICON_BADGE_STYLES: Record<string, { idle: string; active: string }> = {
-  "ana-sayfa": {
+const ICON_PALETTE: Array<{ idle: string; active: string }> = [
+  {
     idle: "bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/25 group-hover:bg-sky-500/30",
     active: "bg-white/20 text-white ring-1 ring-white/30",
   },
-  satislar: {
+  {
     idle: "bg-indigo-500/25 text-indigo-300 ring-1 ring-indigo-400/25 group-hover:bg-indigo-500/35",
     active: "bg-white/20 text-white ring-1 ring-white/30",
   },
-  musteriler: {
+  {
     idle: "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/25 group-hover:bg-emerald-500/30",
     active: "bg-emerald-400/30 text-white ring-1 ring-emerald-200/40",
   },
-  stoklar: {
+  {
     idle: "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/25 group-hover:bg-amber-500/30",
     active: "bg-amber-400/30 text-white ring-1 ring-amber-200/40",
   },
-  kasa: {
-    idle: "bg-green-500/20 text-green-300 ring-1 ring-green-400/25 group-hover:bg-green-500/30",
-    active: "bg-green-400/30 text-white ring-1 ring-green-200/40",
-  },
-  hesaplar: {
+  {
     idle: "bg-teal-500/20 text-teal-300 ring-1 ring-teal-400/25 group-hover:bg-teal-500/30",
     active: "bg-teal-400/30 text-white ring-1 ring-teal-200/40",
   },
-  firmalar: {
+  {
     idle: "bg-violet-500/25 text-violet-300 ring-1 ring-violet-400/25 group-hover:bg-violet-500/35",
     active: "bg-violet-400/30 text-white ring-1 ring-violet-200/40",
   },
-  ayarlar: {
+  {
     idle: "bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/25 group-hover:bg-rose-500/30",
     active: "bg-rose-400/30 text-white ring-1 ring-rose-200/40",
   },
-};
+  {
+    idle: "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/25 group-hover:bg-cyan-500/30",
+    active: "bg-cyan-400/30 text-white ring-1 ring-cyan-200/40",
+  },
+];
 
-function isNavItemActive(href: string, pathname: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+/** Paths that several top-level menus point into; they must not light up an unrelated parent. */
+const SHARED_PATHS = ["/raporlar", "/ayarlar"];
+const DISCRIMINATING_PARAMS = ["yeni", "durum", "sekme", "agac", "tur"];
+
+function pathOf(href: string): string {
+  return href.split("?")[0];
+}
+
+function pathMatches(href: string, pathname: string): boolean {
+  const path = pathOf(href);
+  if (path === "/") return pathname === "/";
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+function isNavItemActive(item: MainNavItem, pathname: string): boolean {
+  if (pathMatches(item.href, pathname)) return true;
+  return (item.children || []).some(
+    (c) => !SHARED_PATHS.includes(pathOf(c.href)) && pathMatches(c.href, pathname)
+  );
+}
+
+function readParam(sp: { get(name: string): string | null }, key: string): string | null {
+  // Legacy pages still use `tab`; the menu uses `sekme`.
+  if (key === "sekme") return sp.get("sekme") ?? sp.get("tab");
+  return sp.get(key);
+}
+
+function isHrefActive(
+  href: string,
+  pathname: string,
+  sp: { get(name: string): string | null }
+): boolean {
+  if (pathOf(href) !== pathname) return false;
+  const want = new URLSearchParams(href.split("?")[1] || "");
+  const wantKeys = DISCRIMINATING_PARAMS.filter((k) => want.has(k));
+  if (wantKeys.length === 0) {
+    return DISCRIMINATING_PARAMS.every((k) => !readParam(sp, k));
+  }
+  return wantKeys.every((k) => readParam(sp, k) === want.get(k));
+}
+
+function cleanStepLabel(label: string): string {
+  return label.replace(/\s*\[[A-Za-zÇĞİÖŞÜçğıöşü]\]/g, "").trim();
 }
 
 export function GasProShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [salesExpanded, setSalesExpanded] = useState<boolean | null>(null);
-  const [settingsExpanded, setSettingsExpanded] = useState<boolean | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const {
     data,
     counts,
@@ -207,6 +267,63 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const toggleExpanded = (id: string, currentlyOpen: boolean) => {
+    setExpanded((prev) => ({ ...prev, [id]: !currentlyOpen }));
+  };
+
+  const currentAgac = searchParams.get("agac") || "";
+
+  // Live, non-empty job steps (standard library + templates + custom steps from Ayarlar),
+  // listed in the real SİDAŞ workflow order.
+  const stepMap = new Map<number, string>();
+  for (const st of STANDARD_STEP_LIBRARY) {
+    stepMap.set(st.stageKey, st.label);
+  }
+  for (const list of Object.values(SALE_CODE_STEP_TEMPLATES)) {
+    for (const st of list) {
+      if (!stepMap.has(st.stageKey)) stepMap.set(st.stageKey, st.label);
+    }
+  }
+  for (const c of data?.catalogs || []) {
+    if (c.catalogKey === "is_kodu_adimlari" && c.active !== false && c.description) {
+      try {
+        const arr = JSON.parse(c.description) as Array<{ stageKey: number; label: string }>;
+        if (Array.isArray(arr)) {
+          for (const st of arr) {
+            if (st.stageKey && st.label && !stepMap.has(st.stageKey)) {
+              stepMap.set(st.stageKey, st.label);
+            }
+          }
+        }
+      } catch {
+        // ignore malformed custom step definitions
+      }
+    }
+  }
+  const getEffectiveStageCode = (s: Sale): number | null => {
+    if (s.stageName === "Tamamlandı") return null;
+    const stList = s.steps || [];
+    if (stList.length > 0) {
+      const firstIncomplete = stList.find((row) => !row.tamamlandi);
+      return firstIncomplete ? firstIncomplete.id : null;
+    }
+    return s.stageCode;
+  };
+  const stepRank = (key: number): number => {
+    const i = SALE_STEP_MENU_ORDER.indexOf(key);
+    return i === -1 ? SALE_STEP_MENU_ORDER.length + key : i;
+  };
+  const sidebarSteps = Array.from(stepMap.entries())
+    .map(([stageKey, label]) => ({
+      stageKey,
+      label: cleanStepLabel(label),
+      count: (data?.sales || []).filter(
+        (s) => !s.closed && !s.iptal && getEffectiveStageCode(s) === stageKey
+      ).length,
+    }))
+    .filter((st) => st.count > 0)
+    .sort((a, b) => stepRank(a.stageKey) - stepRank(b.stageKey));
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-gradient-to-b from-[#162544] via-[#1b2f56] to-[#13203b] text-slate-100 select-none border-r border-blue-950/60 shadow-lg">
       {/* Brand Header */}
@@ -238,251 +355,144 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
 
-      {/* 7-Item Clean SaaS Navigation */}
-      <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-        {MAIN_NAV_ITEMS.map((item) => {
-          const isActive = isNavItemActive(item.href, pathname);
+      {/* Legacy menu.aspx 1:1 expandable navigation */}
+      <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {MAIN_NAV_ITEMS.map((item, index) => {
+          const isActive = isNavItemActive(item, pathname);
           const showBadge = item.badgeKey === "activeSales";
-          const iconBadge = NAV_ICON_BADGE_STYLES[item.id] ?? {
-            idle: "bg-sky-500/20 text-sky-300",
-            active: "bg-white/20 text-white",
-          };
+          const iconBadge = ICON_PALETTE[index % ICON_PALETTE.length];
+          const hasChildren = !!item.children && item.children.length > 0;
+          const isOpen = hasChildren ? (expanded[item.id] ?? isActive) : false;
 
-          if (item.id === "satislar") {
-            const isSalesOpen = salesExpanded ?? isActive;
-            const currentAgac = searchParams.get("agac") || "";
+          const rowClass = `group flex w-full items-center justify-between gap-1 rounded-xl text-sm font-semibold transition-all ${
+            isActive
+              ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
+              : "text-slate-200 hover:bg-white/10 hover:text-white"
+          }`;
 
-            // Collect all active job steps (standard library + any custom steps defined in Ayarlar)
-            const stepMap = new Map<number, string>();
-            for (const st of STANDARD_STEP_LIBRARY) {
-              stepMap.set(st.stageKey, st.label);
-            }
-            for (const c of data?.catalogs || []) {
-              if (c.catalogKey === "is_kodu_adimlari" && c.active !== false && c.description) {
-                try {
-                  const arr = JSON.parse(c.description) as Array<{ stageKey: number; label: string }>;
-                  if (Array.isArray(arr)) {
-                    for (const st of arr) {
-                      if (st.stageKey && st.label && !stepMap.has(st.stageKey)) {
-                        stepMap.set(st.stageKey, st.label);
-                      }
-                    }
-                  }
-                } catch {
-                  // ignore
-                }
-              }
-            }
-            const getEffectiveStageCode = (s: Sale): number | null => {
-              if (s.stageName === "Tamamlandı") return null;
-              const stList = s.steps || [];
-              if (stList.length > 0) {
-                const firstIncomplete = stList.find((row) => !row.tamamlandi);
-                return firstIncomplete ? firstIncomplete.id : null;
-              }
-              return s.stageCode;
-            };
+          const labelContent = (
+            <>
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  isActive ? iconBadge.active : iconBadge.idle
+                }`}
+              >
+                {NAV_ICONS[item.id]}
+              </span>
+              <span className="truncate">{item.label}</span>
+            </>
+          );
 
-            const sidebarSteps = Array.from(stepMap.entries())
-              .map(([stageKey, label]) => ({
-                stageKey,
-                label,
-                count: (data?.sales || []).filter(
-                  (s) => !s.closed && !s.iptal && getEffectiveStageCode(s) === stageKey
-                ).length,
-              }))
-              .filter((st) => st.count > 0);
+          const badge = showBadge ? (
+            <span
+              suppressHydrationWarning
+              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+                isActive
+                  ? "bg-white/25 text-white ring-1 ring-white/30"
+                  : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30"
+              }`}
+            >
+              {activeSalesCount}
+            </span>
+          ) : null;
 
+          if (!hasChildren) {
             return (
-              <div key={item.id} className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setSalesExpanded(!isSalesOpen)}
-                  aria-expanded={isSalesOpen}
-                  className={`group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
-                    isActive
-                      ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
-                      : "text-slate-200 hover:bg-white/10 hover:text-white"
-                  }`}
+              <Link
+                key={item.id}
+                href={item.href}
+                onClick={() => setMobileMenuOpen(false)}
+                aria-current={isActive ? "page" : undefined}
+                className={`${rowClass} px-3 py-2.5`}
+              >
+                <span className="flex min-w-0 items-center gap-3">{labelContent}</span>
+                {badge}
+              </Link>
+            );
+          }
+
+          return (
+            <div key={item.id} className="space-y-1">
+              <div className={rowClass}>
+                <Link
+                  href={item.href}
+                  onClick={() => {
+                    setExpanded((prev) => ({ ...prev, [item.id]: true }));
+                    setMobileMenuOpen(false);
+                  }}
+                  aria-current={isActive ? "page" : undefined}
+                  className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                        isActive ? iconBadge.active : iconBadge.idle
-                      }`}
-                    >
-                      {NAV_ICONS[item.id]}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 shrink-0">
-                    {showBadge && (
-                      <span
-                        suppressHydrationWarning
-                        className={`rounded-full px-2 py-0.5 text-xs font-bold ${
-                          isActive
-                            ? "bg-white/25 text-white ring-1 ring-white/30"
-                            : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30"
-                        }`}
-                      >
-                        {activeSalesCount}
-                      </span>
-                    )}
-                    {isSalesOpen ? (
+                  {labelContent}
+                </Link>
+                <span className="flex shrink-0 items-center gap-1 pr-1.5">
+                  {badge}
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(item.id, isOpen)}
+                    aria-expanded={isOpen}
+                    aria-label={`${item.label} alt menüsünü ${isOpen ? "kapat" : "aç"}`}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-white/15"
+                  >
+                    {isOpen ? (
                       <ChevronDown className="h-4 w-4 text-sky-200" />
                     ) : (
                       <ChevronRight className="h-4 w-4 text-slate-300" />
                     )}
-                  </span>
-                </button>
+                  </button>
+                </span>
+              </div>
 
-                {isSalesOpen && (
-                  <div className="ml-5 max-h-72 space-y-0.5 overflow-y-auto border-l border-white/15 pl-3 pt-0.5 pr-1">
-                    <Link
-                      href="/satislar"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                        pathname === "/satislar" && !currentAgac
-                          ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
-                          : "text-slate-300 hover:bg-white/10 hover:text-white"
-                      }`}
-                    >
-                      <span className="truncate">Tüm İşler &amp; Satışlar</span>
-                    </Link>
-                    {sidebarSteps.map((st) => {
-                      const subActive =
-                        pathname === "/satislar" && currentAgac === String(st.stageKey);
-                      return (
-                        <Link
-                          key={st.stageKey}
-                          href={`/satislar?agac=${st.stageKey}`}
-                          onClick={() => setMobileMenuOpen(false)}
-                          title={st.label}
-                          className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                            subActive
-                              ? "bg-sky-500/25 font-semibold text-white ring-1 ring-sky-300/30"
-                              : "text-slate-300 hover:bg-white/10 hover:text-white"
-                          }`}
-                        >
-                          <span className="truncate">{st.label}</span>
-                          {st.count > 0 && (
+              {isOpen && (
+                <div className="ml-5 max-h-96 space-y-0.5 overflow-y-auto border-l border-white/15 pl-3 pt-0.5 pr-1">
+                  {item.children!.map((sub) => {
+                    if (sub.slot === "sale-steps") {
+                      return sidebarSteps.map((st) => {
+                        const subActive =
+                          pathname === "/satislar" && currentAgac === String(st.stageKey);
+                        return (
+                          <Link
+                            key={`step-${st.stageKey}`}
+                            href={`/satislar?agac=${st.stageKey}`}
+                            onClick={() => setMobileMenuOpen(false)}
+                            title={st.label}
+                            className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                              subActive
+                                ? "bg-sky-500/25 font-semibold text-white ring-1 ring-sky-300/30"
+                                : "text-sky-100/80 hover:bg-white/10 hover:text-white"
+                            }`}
+                          >
+                            <span className="truncate">{st.label}</span>
                             <span
                               suppressHydrationWarning
                               className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-200"
                             >
                               {st.count}
                             </span>
-                          )}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          if (item.id === "ayarlar") {
-            const isSettingsOpen = settingsExpanded ?? isActive;
-            const currentTab = searchParams.get("tab") || "sifre";
-            const subItems = [
-              { id: "is-kodlari", label: "İş Kodları & İş Adımları", href: "/ayarlar?tab=is-kodlari" },
-              { id: "sifre", label: "Şifre Değiştirme", href: "/ayarlar?tab=sifre" },
-              ...(currentUser?.role === "ADMIN"
-                ? [{ id: "kullanicilar", label: "Kullanıcı Yönetimi", href: "/ayarlar?tab=kullanicilar" }]
-                : []),
-              { id: "tanimlar", label: "Temel Tanımlar", href: "/ayarlar?tab=tanimlar" },
-            ];
-            return (
-              <div key={item.id} className="space-y-1">
-                <button
-                  type="button"
-                  onClick={() => setSettingsExpanded(!isSettingsOpen)}
-                  aria-expanded={isSettingsOpen}
-                  className={`group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
-                    isActive
-                      ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
-                      : "text-slate-200 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                        isActive ? iconBadge.active : iconBadge.idle
-                      }`}
-                    >
-                      {NAV_ICONS[item.id]}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {isSettingsOpen ? (
-                    <ChevronDown className="h-4 w-4 shrink-0 text-sky-200" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4 shrink-0 text-slate-300" />
-                  )}
-                </button>
-
-                {isSettingsOpen && (
-                  <div className="ml-5 space-y-1 border-l border-white/15 pl-3 pt-0.5">
-                    {subItems.map((sub) => {
-                      const subActive = pathname === "/ayarlar" && currentTab === sub.id;
-                      return (
-                        <Link
-                          key={sub.id}
-                          href={sub.href}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className={`block rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
-                            subActive
-                              ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
-                              : "text-slate-300 hover:bg-white/10 hover:text-white"
-                          }`}
-                        >
-                          {sub.label}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
-              aria-current={isActive ? "page" : undefined}
-              className={`group flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all ${
-                isActive
-                  ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
-                  : "text-slate-200 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                    isActive ? iconBadge.active : iconBadge.idle
-                  }`}
-                >
-                  {NAV_ICONS[item.id]}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </span>
-
-              {showBadge && (
-                <span
-                  suppressHydrationWarning
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
-                    isActive
-                      ? "bg-white/25 text-white ring-1 ring-white/30"
-                      : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30"
-                  }`}
-                >
-                  {activeSalesCount}
-                </span>
+                          </Link>
+                        );
+                      });
+                    }
+                    const subActive = isHrefActive(sub.href, pathname, searchParams);
+                    return (
+                      <Link
+                        key={sub.id}
+                        href={sub.href}
+                        onClick={() => setMobileMenuOpen(false)}
+                        aria-current={subActive ? "page" : undefined}
+                        className={`block rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                          subActive
+                            ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
+                            : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        {sub.label}
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
-            </Link>
+            </div>
           );
         })}
       </nav>

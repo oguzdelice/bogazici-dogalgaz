@@ -1,7 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Briefcase, Check, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import {
@@ -22,10 +22,20 @@ type DrawerState =
   | { mode: "edit"; saleId: number; sessionKey: number }
   | null;
 
+function closedFilterFromUrl(kapaliParam: string | null, durumParam: string | null): string {
+  if (kapaliParam !== null) return kapaliParam;
+  if (durumParam === "tamam" || durumParam === "kapali") return "1";
+  if (durumParam === "tumu" || durumParam === "all") return "all";
+  return "0";
+}
+
 function SatislarContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const agacParam = searchParams.get("agac");
   const kapaliParam = searchParams.get("kapali");
+  const durumParam = searchParams.get("durum");
   const kodParam = searchParams.get("kod") || "";
   const araParam = searchParams.get("ara") || "";
   const yeniParam = searchParams.get("yeni");
@@ -40,8 +50,8 @@ function SatislarContent() {
     useGasPro();
 
   const [stageFilter, setStageFilter] = useState(agacParam || "all");
-  const [closedFilter, setClosedFilter] = useState(
-    kapaliParam !== null ? kapaliParam : "0"
+  const [closedFilter, setClosedFilter] = useState(() =>
+    closedFilterFromUrl(kapaliParam, durumParam)
   );
   const [search, setSearch] = useState(araParam);
   const [page, setPage] = useState(1);
@@ -51,15 +61,22 @@ function SatislarContent() {
       : null
   );
 
-  // Sync URL query params cleanly during render without setState-in-effect
-  const urlKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${araParam}|${yeniParam ?? ""}|${customerIdParam ?? ""}`;
-  const [prevUrlKey, setPrevUrlKey] = useState(urlKey);
-  if (prevUrlKey !== urlKey) {
-    setPrevUrlKey(urlKey);
+  // Sync sidebar URL filters (?agac=, ?durum=aktif|tamam, ?kapali=, ?ara=) during render (no setState-in-effect)
+  const filterKey = `${agacParam ?? ""}|${kapaliParam ?? ""}|${durumParam ?? ""}|${araParam}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
     setStageFilter(agacParam || "all");
-    setClosedFilter(kapaliParam !== null ? kapaliParam : "0");
+    setClosedFilter(closedFilterFromUrl(kapaliParam, durumParam));
     setSearch(araParam);
     setPage(1);
+  }
+
+  // ?yeni=1 opens the new sale drawer
+  const yeniKey = `${yeniParam ?? ""}|${customerIdParam ?? ""}`;
+  const [prevYeniKey, setPrevYeniKey] = useState(yeniKey);
+  if (prevYeniKey !== yeniKey) {
+    setPrevYeniKey(yeniKey);
     if (yeniParam === "1") {
       setDrawer((prev) => ({
         mode: "new",
@@ -68,6 +85,18 @@ function SatislarContent() {
       }));
     }
   }
+
+  // Close drawer and drop one-shot ?yeni / ?customerId so the sidebar link works again
+  const closeDrawer = useCallback(() => {
+    setDrawer(null);
+    if (searchParams.has("yeni") || searchParams.has("customerId")) {
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("yeni");
+      next.delete("customerId");
+      const qs = next.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    }
+  }, [searchParams, router, pathname]);
 
   const sales = useMemo(() => data?.sales || [], [data?.sales]);
 
@@ -120,7 +149,10 @@ function SatislarContent() {
     const pills = [...ACTIVE_SALE_STAGES];
     const seen = new Set(pills.map((p) => p.stageKey));
     for (const std of STANDARD_STEP_LIBRARY) {
-      if (!seen.has(std.stageKey) && (stageCounts[std.stageKey] || 0) > 0) {
+      if (
+        !seen.has(std.stageKey) &&
+        ((stageCounts[std.stageKey] || 0) > 0 || String(std.stageKey) === stageFilter)
+      ) {
         seen.add(std.stageKey);
         pills.push({
           stageKey: std.stageKey,
@@ -133,7 +165,7 @@ function SatislarContent() {
       }
     }
     return pills;
-  }, [stageCounts]);
+  }, [stageCounts, stageFilter]);
 
   const activeJobCodeMeta = useMemo(() => {
     if (!kodParam) return null;
@@ -217,7 +249,7 @@ function SatislarContent() {
   useEffect(() => {
     registerHandlers({
       onNew: () => openNewDrawer(null),
-      onCancel: () => setDrawer(null),
+      onCancel: () => closeDrawer(),
       onExportCsv: () => {
         exportRowsToCsv(
           "bogazici-dogalgaz-isler",
@@ -833,7 +865,7 @@ function SatislarContent() {
           key={drawer.sessionKey}
           sale={drawer.mode === "edit" ? activeEditSale : null}
           initialCustomerId={drawer.mode === "new" ? drawer.customerId : null}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
     </div>
