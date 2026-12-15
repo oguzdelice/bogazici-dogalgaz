@@ -565,11 +565,12 @@ function buildReport(
         .filter((s) => !s.closed && !s.iptal)
         .filter((s) => inRange(s.imalatBaslangic || s.saleDate))
         .filter((s) => match(s.ustasi, s.customerName, s.saleNo, s.stageName, s.neighborhood))
-        .sort(
-          (a, b) =>
-            (a.ustasi || "~").localeCompare(b.ustasi || "~", "tr") ||
-            (a.imalatBaslangic || a.saleDate || "").localeCompare(b.imalatBaslangic || b.saleDate || "")
-        );
+        .sort((a, b) => {
+          const da = a.imalatBaslangic || a.saleDate || "";
+          const db = b.imalatBaslangic || b.saleDate || "";
+          const cmp = db.localeCompare(da);
+          return cmp !== 0 ? cmp : b.id - a.id;
+        });
       return {
         usesDate: true,
         summary: [],
