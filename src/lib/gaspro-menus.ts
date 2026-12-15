@@ -58,7 +58,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "satis-aktif", label: "Aktif Satış Listesi", href: "/satislar?durum=aktif" },
       { id: "satis-kapali", label: "Kapanmış Satış Listesi", href: "/satislar?durum=tamam" },
       { id: "satis-adimlari", label: "İş Adımları", href: "/satislar", slot: "sale-steps" },
-      { id: "satis-rapor", label: "Satış Raporu", href: "/raporlar?tur=satis" },
     ],
   },
   {
@@ -114,7 +113,7 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
     children: [
       { id: "rapor-kasa", label: "Günlük Kasa Raporu", href: "/raporlar?tur=kasa" },
       { id: "rapor-nakit", label: "Nakit Akışı", href: "/raporlar?tur=nakit" },
-      { id: "rapor-satis", label: "Satış Analizleri", href: "/raporlar?tur=satis" },
+      { id: "rapor-satis", label: "Satış Raporu", href: "/raporlar?tur=satis" },
       { id: "rapor-stok", label: "Günlük Stok Raporu", href: "/raporlar?tur=stok" },
       { id: "rapor-stok-sevk", label: "Stok Sevk Planı", href: "/raporlar?tur=stok-sevk" },
       { id: "rapor-ceksenet", label: "Ödenmeyen Çek/Senet Vadeleri", href: "/raporlar?tur=ceksenet" },

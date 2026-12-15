@@ -119,7 +119,7 @@ interface ReportMeta {
 const REPORTS: ReportMeta[] = [
   { key: "kasa", title: "Günlük Kasa Raporu", subtitle: "Tahsilat, ödeme ve gider fişlerinin günlük kasa hareketleri", icon: Wallet, accent: "from-emerald-500 to-teal-600" },
   { key: "nakit", title: "Nakit Akışı", subtitle: "Kasa, banka, alacak ve borç pozisyonu", icon: TrendingUp, accent: "from-sky-500 to-blue-600" },
-  { key: "satis", title: "Satış Analizleri", subtitle: "Satış adetleri, ciro, tahsilat ve kalan bakiyeler", icon: ShoppingBag, accent: "from-violet-500 to-fuchsia-600" },
+  { key: "satis", title: "Satış Raporu", subtitle: "Satış adetleri, ciro, tahsilat ve kalan bakiyeler", icon: ShoppingBag, accent: "from-violet-500 to-fuchsia-600" },
   { key: "stok", title: "Günlük Stok Raporu", subtitle: "Stok miktarları, kritik seviyeler ve stok değeri", icon: Package, accent: "from-amber-500 to-orange-600" },
   { key: "stok-sevk", title: "Stok Sevk Planı", subtitle: "Sevk bekleyen işler ve malzeme durumu", icon: Truck, accent: "from-orange-500 to-red-500" },
   { key: "ceksenet", title: "Ödenmeyen Çek / Senet Vadeleri", subtitle: "Vadesi yaklaşan ve geçen çek/senetler", icon: Receipt, accent: "from-rose-500 to-pink-600" },
