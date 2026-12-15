@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
+import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
 import type { AccountItem, AccountVoucher } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
@@ -603,42 +604,137 @@ function HesaplarContent() {
     };
   }, [accounts, instrumentVouchers]);
 
-  // Suggestions for counterparty inputs
-  const counterpartySuggestions = useMemo(() => {
-    const set = new Set<string>();
+  // Rich searchable options for counterparty inputs across all modals
+  const accountByNorm = useMemo(() => {
+    const map = new Map<string, AccountItem>();
+    for (const a of cariAccounts) {
+      const cleaned = a.name
+        .replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "")
+        .trim()
+        .toLocaleLowerCase("tr-TR");
+      if (cleaned && !map.has(cleaned)) map.set(cleaned, a);
+    }
+    return map;
+  }, [cariAccounts]);
+
+  const customerComboboxOptions = useMemo<ComboboxOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    for (const c of customers) {
+      const name = (c.fullName || "").trim();
+      const key = name.toLocaleLowerCase("tr-TR");
+      if (!name || seen.has(key)) continue;
+      seen.add(key);
+      const acc = accountByNorm.get(key);
+      const bal = acc ? (acc.debit || 0) - (acc.credit || 0) : 0;
+      out.push({
+        value: name,
+        label: name,
+        badge: "Müşteri",
+        badgeTone: "sky",
+        sublabel: [c.mobile || c.phone, c.code].filter(Boolean).join(" • ") || undefined,
+        meta: acc && Math.abs(bal) > 0.5 ? formatCurrencyTR(Math.abs(bal)) : undefined,
+        keywords: [c.code, c.mobile, c.phone, c.tcKimlikNo].filter(Boolean).join(" "),
+      });
+    }
+    return out;
+  }, [customers, accountByNorm]);
+
+  const companyComboboxOptions = useMemo<ComboboxOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    for (const co of companies) {
+      const name = (co.unvan || "").trim();
+      const key = name.toLocaleLowerCase("tr-TR");
+      if (!name || seen.has(key)) continue;
+      seen.add(key);
+      const acc = accountByNorm.get(key);
+      const bal = acc ? (acc.credit || 0) - (acc.debit || 0) : 0;
+      out.push({
+        value: name,
+        label: name,
+        badge: co.firmaTipi || "Firma",
+        badgeTone: "amber",
+        sublabel: [co.cepTel || co.telefon, co.kod, co.yetkili].filter(Boolean).join(" • ") || undefined,
+        meta: acc && Math.abs(bal) > 0.5 ? formatCurrencyTR(Math.abs(bal)) : undefined,
+        keywords: [co.kod, co.yetkili, co.cepTel, co.telefon].filter(Boolean).join(" "),
+      });
+    }
+    return out;
+  }, [companies, accountByNorm]);
+
+  const counterpartyOptions = useMemo<ComboboxOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    const pushUnique = (opt: ComboboxOption) => {
+      const key = opt.value.toLocaleLowerCase("tr-TR");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(opt);
+    };
     const preferCustomers = isIncomeVoucher(voucherForm.fisTuru);
     if (preferCustomers) {
-      for (const c of customers) if (c.fullName) set.add(c.fullName);
-      for (const a of cariAccounts) if (a.type === "Müşteri") set.add(a.name);
-      for (const co of companies) if (co.unvan) set.add(co.unvan);
+      customerComboboxOptions.forEach(pushUnique);
+      for (const a of cariAccounts) {
+        if (a.type === "Müşteri") {
+          pushUnique({ value: a.name, label: a.name, badge: "Müşteri Cari", badgeTone: "sky", sublabel: a.code });
+        }
+      }
+      companyComboboxOptions.forEach(pushUnique);
     } else {
-      for (const co of companies) if (co.unvan) set.add(co.unvan);
-      for (const a of cariAccounts) if (a.type === "Firma/Usta") set.add(a.name);
-      for (const c of customers) if (c.fullName) set.add(c.fullName);
+      companyComboboxOptions.forEach(pushUnique);
+      for (const a of cariAccounts) {
+        if (a.type === "Firma/Usta") {
+          pushUnique({ value: a.name, label: a.name, badge: "Firma Cari", badgeTone: "amber", sublabel: a.code });
+        }
+      }
+      customerComboboxOptions.forEach(pushUnique);
     }
-    return Array.from(set).slice(0, 150);
-  }, [customers, companies, cariAccounts, voucherForm.fisTuru]);
+    return out;
+  }, [customerComboboxOptions, companyComboboxOptions, cariAccounts, voucherForm.fisTuru]);
 
-  const firmaSuggestions = useMemo(() => {
-    const set = new Set<string>();
-    for (const co of companies) if (co.unvan) set.add(co.unvan);
+  const firmaOptions = useMemo<ComboboxOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    const pushUnique = (opt: ComboboxOption) => {
+      const key = opt.value.toLocaleLowerCase("tr-TR");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(opt);
+    };
+    companyComboboxOptions.forEach(pushUnique);
     for (const a of cariAccounts) {
       if (a.type === "Firma/Usta") {
-        set.add(a.name.replace(/\s*\((Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "").trim());
+        const clean = a.name.replace(/\s*\((Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "").trim();
+        pushUnique({ value: clean, label: clean, badge: "Firma Cari", badgeTone: "amber", sublabel: a.code });
       }
     }
-    return Array.from(set).slice(0, 150);
-  }, [companies, cariAccounts]);
+    return out;
+  }, [companyComboboxOptions, cariAccounts]);
 
-  const allCounterpartySuggestions = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of customers) if (c.fullName) set.add(c.fullName);
-    for (const co of companies) if (co.unvan) set.add(co.unvan);
+  const allCounterpartyOptions = useMemo<ComboboxOption[]>(() => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    const pushUnique = (opt: ComboboxOption) => {
+      const key = opt.value.toLocaleLowerCase("tr-TR");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      out.push(opt);
+    };
+    customerComboboxOptions.forEach(pushUnique);
+    companyComboboxOptions.forEach(pushUnique);
     for (const a of cariAccounts) {
-      set.add(a.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta)\)\s*$/i, "").trim());
+      const clean = a.name.replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "").trim();
+      pushUnique({
+        value: clean,
+        label: clean,
+        badge: a.type,
+        badgeTone: a.type === "Müşteri" ? "sky" : "amber",
+        sublabel: a.code,
+      });
     }
-    return Array.from(set).slice(0, 200);
-  }, [customers, companies, cariAccounts]);
+    return out;
+  }, [customerComboboxOptions, companyComboboxOptions, cariAccounts]);
 
   // Kasa & Banka recent movements
   const kasaBankVouchers = useMemo(() => {
@@ -2324,24 +2420,20 @@ function HesaplarContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   {isIncomeVoucher(voucherForm.fisTuru) ? "Müşteri / Kaynak" : "Usta / Firma / Kime"}
                 </label>
-                <input
-                  list="finance-counterparty-list"
+                <SearchableCombobox
                   value={voucherForm.counterparty}
-                  onChange={(e) =>
-                    setVoucherForm((prev) => ({ ...prev, counterparty: e.target.value }))
+                  onChange={(val) =>
+                    setVoucherForm((prev) => ({ ...prev, counterparty: val }))
                   }
+                  options={counterpartyOptions}
+                  accent="teal"
+                  ariaLabel={isIncomeVoucher(voucherForm.fisTuru) ? "Müşteri veya kaynak ara" : "Usta, firma veya gider kalemi ara"}
                   placeholder={
                     isIncomeVoucher(voucherForm.fisTuru)
-                      ? "Müşteri adı seçin veya yazın..."
-                      : "Usta, firma veya gider kalemi yazın..."
+                      ? "Müşteri adı, telefon veya kod ile ara..."
+                      : "Usta, firma, telefon veya gider kalemi ara..."
                   }
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
                 />
-                <datalist id="finance-counterparty-list">
-                  {counterpartySuggestions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2516,113 +2608,34 @@ function HesaplarContent() {
                 </div>
               </div>
 
-              {/* Arama + Seçim Açılır Menüsü */}
-              <div className="space-y-2">
+              {/* Arama + Seçim */}
+              <div className="space-y-1.5">
                 <label className="block text-sm font-medium text-slate-700">
                   {debitForm.targetType === "Müşteri" ? "Müşteri Ara ve Seç *" : "Firma Ara ve Seç *"}
                 </label>
-                <input
-                  type="text"
-                  value={debitForm.search}
-                  onChange={(e) =>
+                <SearchableCombobox
+                  required
+                  value={debitForm.counterparty}
+                  onChange={(val) =>
                     setDebitForm((prev) => ({
                       ...prev,
-                      search: e.target.value,
+                      accountId: "",
+                      counterparty: val,
                     }))
                   }
+                  options={
+                    debitForm.targetType === "Müşteri"
+                      ? customerComboboxOptions
+                      : companyComboboxOptions
+                  }
+                  accent="amber"
+                  ariaLabel={debitForm.targetType === "Müşteri" ? "Müşteri ara ve seç" : "Firma ara ve seç"}
                   placeholder={
                     debitForm.targetType === "Müşteri"
-                      ? "Müşteri adı veya telefon ile ara..."
-                      : "Firma ünvanı ile ara..."
+                      ? "Müşteri adı, telefon veya kod ile ara..."
+                      : "Firma ünvanı, yetkili veya telefon ile ara..."
                   }
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500 focus:bg-white"
                 />
-                {(() => {
-                  const q = debitForm.search.trim().toLocaleLowerCase("tr-TR");
-                  if (debitForm.targetType === "Müşteri") {
-                    const filteredCusts = customers
-                      .filter((c) => {
-                        if (!q) return true;
-                        return (
-                          (c.fullName || "").toLocaleLowerCase("tr-TR").includes(q) ||
-                          (c.mobile || "").toLowerCase().includes(q) ||
-                          (c.code || "").toLowerCase().includes(q)
-                        );
-                      })
-                      .slice(0, 150);
-                    return (
-                      <select
-                        required
-                        aria-label="Müşteri seç"
-                        value={debitForm.counterparty}
-                        onChange={(e) =>
-                          setDebitForm((prev) => ({
-                            ...prev,
-                            accountId: "",
-                            counterparty: e.target.value,
-                          }))
-                        }
-                        className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
-                      >
-                        <option value="">
-                          -- Müşteri seçiniz ({filteredCusts.length} kayıt) --
-                        </option>
-                        {debitForm.counterparty &&
-                          !filteredCusts.some((c) => c.fullName === debitForm.counterparty) && (
-                            <option value={debitForm.counterparty}>
-                              {debitForm.counterparty}
-                            </option>
-                          )}
-                        {filteredCusts.map((c) => (
-                          <option key={c.id} value={c.fullName}>
-                            {c.fullName}
-                            {c.mobile ? ` — ${c.mobile}` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    );
-                  }
-                  const filteredComps = companies
-                    .filter((f) => {
-                      if (!q) return true;
-                      return (
-                        (f.unvan || "").toLocaleLowerCase("tr-TR").includes(q) ||
-                        (f.firmaTipi || "").toLocaleLowerCase("tr-TR").includes(q)
-                      );
-                    })
-                    .slice(0, 150);
-                  return (
-                    <select
-                      required
-                      aria-label="Firma seç"
-                      value={debitForm.counterparty}
-                      onChange={(e) =>
-                        setDebitForm((prev) => ({
-                          ...prev,
-                          accountId: "",
-                          counterparty: e.target.value,
-                        }))
-                      }
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-amber-500"
-                    >
-                      <option value="">
-                        -- Firma seçiniz ({filteredComps.length} kayıt) --
-                      </option>
-                      {debitForm.counterparty &&
-                        !filteredComps.some((f) => f.unvan === debitForm.counterparty) && (
-                          <option value={debitForm.counterparty}>
-                            {debitForm.counterparty}
-                          </option>
-                        )}
-                      {filteredComps.map((f) => (
-                        <option key={f.id} value={f.unvan}>
-                          {f.unvan}
-                          {f.firmaTipi ? ` (${f.firmaTipi})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  );
-                })()}
                 {selectedDebitAccount && (
                   <p className="mt-1 text-xs font-medium text-amber-700">
                     Cari Kart: {selectedDebitAccount.code} • Mevcut Borç:{" "}
@@ -2788,21 +2801,17 @@ function HesaplarContent() {
                 <label className="mb-1.5 block text-sm font-medium text-slate-700">
                   Müşteri / Firma *
                 </label>
-                <input
-                  list="inst-counterparty-list"
+                <SearchableCombobox
                   required
                   value={instrumentForm.counterparty}
-                  onChange={(e) =>
-                    setInstrumentForm((prev) => ({ ...prev, counterparty: e.target.value }))
+                  onChange={(val) =>
+                    setInstrumentForm((prev) => ({ ...prev, counterparty: val }))
                   }
-                  placeholder="Keşideci müşteri veya firma adı..."
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500"
+                  options={allCounterpartyOptions}
+                  accent="indigo"
+                  ariaLabel="Keşideci müşteri veya firma ara"
+                  placeholder="Keşideci müşteri, firma veya telefon ara..."
                 />
-                <datalist id="inst-counterparty-list">
-                  {allCounterpartySuggestions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -2987,21 +2996,17 @@ function HesaplarContent() {
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Ciro Edilecek Firma / Usta *
                   </label>
-                  <input
-                    list="ciro-firma-list"
+                  <SearchableCombobox
                     required
                     value={ciroForm.targetFirma}
-                    onChange={(e) =>
-                      setCiroForm((prev) => ({ ...prev, targetFirma: e.target.value }))
+                    onChange={(val) =>
+                      setCiroForm((prev) => ({ ...prev, targetFirma: val }))
                     }
-                    placeholder="Tedarikçi firma veya usta seçin/yazın..."
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-violet-500"
+                    options={firmaOptions}
+                    accent="violet"
+                    ariaLabel="Ciro edilecek firma veya usta ara"
+                    placeholder="Tedarikçi firma, usta veya telefon ara..."
                   />
-                  <datalist id="ciro-firma-list">
-                    {firmaSuggestions.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

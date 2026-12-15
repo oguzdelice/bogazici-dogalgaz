@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
+import { SearchableCombobox } from "@/components/SearchableCombobox";
 import type { GasProData } from "@/types/gaspro";
 
 /* ------------------------------------------------------------------ */
@@ -230,8 +231,8 @@ function RecordFormModal({
       aria-modal="true"
       aria-label={`${cfg.singular} formu`}
     >
-      <form onSubmit={handleSubmit} className="my-8 w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-        <div className={`flex items-center justify-between bg-linear-to-r ${cfg.accent} px-5 py-4 text-white`}>
+      <form onSubmit={handleSubmit} className="my-8 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+        <div className={`flex items-center justify-between rounded-t-2xl bg-linear-to-r ${cfg.accent} px-5 py-4 text-white`}>
           <div className="flex items-center gap-2.5">
             <cfg.icon className="h-5 w-5" />
             <h2 className="text-base font-bold">{editingId ? `${cfg.singular} Düzenle` : `Yeni ${cfg.singular}`}</h2>
@@ -252,23 +253,15 @@ function RecordFormModal({
                   {f.required ? " *" : ""}
                 </label>
                 {f.type === "company" ? (
-                  <>
-                    <input
-                      id={id}
-                      required={f.required}
-                      list={`${id}-list`}
-                      value={val}
-                      autoComplete="off"
-                      placeholder="Firma / usta seçin"
-                      onChange={(e) => setVal(f.key, e.target.value)}
-                      className={inputCls}
-                    />
-                    <datalist id={`${id}-list`}>
-                      {companyNames.map((n) => (
-                        <option key={n} value={n} />
-                      ))}
-                    </datalist>
-                  </>
+                  <SearchableCombobox
+                    id={id}
+                    required={f.required}
+                    value={val}
+                    onChange={(nextVal) => setVal(f.key, nextVal)}
+                    options={companyNames.map((n) => ({ value: n, label: n, badge: "Firma/Usta", badgeTone: "amber" as const }))}
+                    accent="sky"
+                    placeholder="Firma veya usta ara..."
+                  />
                 ) : (
                   <input
                     id={id}
