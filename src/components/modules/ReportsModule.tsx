@@ -367,11 +367,11 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
       return {
         summary: [
           { label: "Güncel Kasa Bakiyesi", value: `${Math.round(totalKasa).toLocaleString("tr-TR")} ₺` },
-          { label: "Dönem Giriş (Tahsilat)", value: `${Math.round(sumGiris).toLocaleString("tr-TR")} ₺` },
-          { label: "Dönem Çıkış (Ödeme/Gider)", value: `${Math.round(sumCikis).toLocaleString("tr-TR")} ₺` },
-          { label: "Dönem Net Akış", value: `${Math.round(sumGiris - sumCikis).toLocaleString("tr-TR")} ₺` },
+          { label: "Dönem Tahsilat Toplamı", value: `${Math.round(sumGiris).toLocaleString("tr-TR")} ₺` },
+          { label: "Dönem Ödeme Toplamı", value: `${Math.round(sumCikis).toLocaleString("tr-TR")} ₺` },
+          { label: "Dönem Net Bakiye", value: `${Math.round(sumGiris - sumCikis).toLocaleString("tr-TR")} ₺` },
         ],
-        headers: ["Tarih", "İşlem Adedi", "Kasa Giriş / Tahsilat (₺)", "Kasa Çıkış / Ödeme (₺)", "Günlük Net (₺)"],
+        headers: ["Tarih", "İşlem Adedi", "Tahsilat (₺)", "Ödeme (₺)", "Günlük Bakiye (₺)"],
         rows: dateRows.map(([dt, x]) => [
           formatDateTR(dt),
           x.count,
@@ -402,12 +402,12 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
 
       return {
         summary: [
-          { label: "Likit Nakit (Kasa + Banka)", value: `${Math.round(kasa + banka).toLocaleString("tr-TR")} ₺` },
-          { label: "Beklenen Tahsilat (Alacak)", value: `${Math.round(alacak).toLocaleString("tr-TR")} ₺` },
-          { label: "Ödenecek Borçlar", value: `${Math.round(borc).toLocaleString("tr-TR")} ₺` },
-          { label: "Net Nakit Pozisyonu", value: `${Math.round(netPozisyon).toLocaleString("tr-TR")} ₺` },
+          { label: "Hazır Değerler (Kasa + Banka)", value: `${Math.round(kasa + banka).toLocaleString("tr-TR")} ₺` },
+          { label: "Alacaklar Toplamı", value: `${Math.round(alacak).toLocaleString("tr-TR")} ₺` },
+          { label: "Borçlar Toplamı", value: `${Math.round(borc).toLocaleString("tr-TR")} ₺` },
+          { label: "Net İşletme Bakiyesi", value: `${Math.round(netPozisyon).toLocaleString("tr-TR")} ₺` },
         ],
-        headers: ["Nakit Kalemi", "Hesap Kodu", "Hesap Adı", "Borç / Giriş (₺)", "Alacak / Çıkış (₺)", "Net Nakit Etkisi (₺)"],
+        headers: ["Hesap Türü", "Hesap Kodu", "Hesap Adı", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)"],
         rows: cashFlowAccounts.map((a) => [
           a.type,
           a.code,

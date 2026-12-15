@@ -251,12 +251,12 @@ function buildReport(
       return {
         usesDate: false,
         summary: [
-          { label: "Likit Nakit (Kasa + Banka)", value: tl(kasa + banka), tone: "emerald" },
-          { label: "Beklenen Tahsilat", value: tl(Math.max(alacak, satisAlacak)), tone: "sky" },
-          { label: "Ödenecek Borçlar", value: tl(borc), tone: "rose" },
-          { label: "Net Nakit Pozisyonu", value: tl(kasa + banka + Math.max(alacak, satisAlacak) - borc), tone: "violet" },
+          { label: "Hazır Değerler (Kasa + Banka)", value: tl(kasa + banka), tone: "emerald" },
+          { label: "Alacaklar Toplamı", value: tl(Math.max(alacak, satisAlacak)), tone: "sky" },
+          { label: "Borçlar Toplamı", value: tl(borc), tone: "rose" },
+          { label: "Net İşletme Bakiyesi", value: tl(kasa + banka + Math.max(alacak, satisAlacak) - borc), tone: "violet" },
         ],
-        headers: ["Nakit Kalemi", "Hesap Kodu", "Hesap Adı", "Borç / Giriş (₺)", "Alacak / Çıkış (₺)", "Net Etki (₺)"],
+        headers: ["Hesap Türü", "Hesap Kodu", "Hesap Adı", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)"],
         rows: list.map((a) => {
           const net = a.debit - a.credit;
           const compId = a.type === "Firma/Usta" ? companyIdByName.get(norm(a.name)) : undefined;
