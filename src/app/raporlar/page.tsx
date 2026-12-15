@@ -434,7 +434,10 @@ function buildReport(
       const list = items
         .filter((i) => inRange(i.vade))
         .filter((i) => match(i.belgeNo, i.musteri, i.firma, i.cins, i.saleNo))
-        .sort((a, b) => (a.vade || "").localeCompare(b.vade || ""));
+        .sort((a, b) => {
+          const cmp = (b.vade || "").localeCompare(a.vade || "");
+          return cmp !== 0 ? cmp : (b.islem || "").localeCompare(a.islem || "");
+        });
       const total = list.reduce((s, i) => s + i.tutar, 0);
       const overdue = list.filter((i) => (diffDays(today, i.vade) ?? 0) < 0);
       const weighted = list.reduce((s, i) => s + (diffDays(today, i.vade) ?? 0) * Math.max(1, i.tutar), 0);
