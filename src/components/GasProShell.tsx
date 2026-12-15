@@ -217,7 +217,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
   }
 
   const activeSalesCount = data
-    ? data.sales.filter((s) => !s.closed).length
+    ? data.sales.filter((s) => !s.closed && !s.iptal).length
     : Object.values(counts.sales || {}).reduce((sum, n) => sum + n, 0);
 
   const handleLogout = async () => {
@@ -289,12 +289,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
     }
   }
   const getEffectiveStageCode = (s: Sale): number | null => {
-    if (s.stageName === "Tamamlandı") return null;
-    const stList = s.steps || [];
-    if (stList.length > 0) {
-      const firstIncomplete = stList.find((row) => !row.tamamlandi);
-      return firstIncomplete ? firstIncomplete.id : null;
-    }
+    if (s.closed || s.iptal || s.stageName === "Tamamlandı") return null;
     return s.stageCode;
   };
   const stepRank = (key: number): number => {

@@ -71,12 +71,7 @@ function formatDateTr(val?: string): string {
 }
 
 function getEffectiveStageCode(s: Sale): number | null {
-  if (s.stageName === "Tamamlandı") return null;
-  const stList = s.steps || [];
-  if (stList.length > 0) {
-    const firstIncomplete = stList.find((row) => !row.tamamlandi);
-    return firstIncomplete ? firstIncomplete.id : null;
-  }
+  if (s.closed || s.iptal || s.stageName === "Tamamlandı") return null;
   return s.stageCode;
 }
 

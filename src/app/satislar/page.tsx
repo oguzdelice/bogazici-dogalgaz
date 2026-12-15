@@ -171,21 +171,8 @@ function SatislarContent() {
   }, [customerFilterId, data?.customers, sales]);
 
   const getEffectiveStage = (s: Sale): { code: number; label: string; allDone: boolean } => {
-    const stList = s.steps || [];
-    if (s.stageName === "Tamamlandı") {
+    if (s.closed || s.stageName === "Tamamlandı") {
       return { code: s.stageCode, label: "Tamamlandı", allDone: true };
-    }
-    if (stList.length > 0) {
-      const firstIncomplete = stList.find((row) => !row.tamamlandi);
-      if (!firstIncomplete) {
-        return { code: stList[stList.length - 1].id, label: "Tamamlandı", allDone: true };
-      }
-      const known = ACTIVE_SALE_STAGES.find((st) => st.stageKey === firstIncomplete.id);
-      return {
-        code: firstIncomplete.id,
-        label: known ? known.label : firstIncomplete.isTanimi,
-        allDone: false,
-      };
     }
     const known = ACTIVE_SALE_STAGES.find((st) => st.stageKey === s.stageCode);
     return {
