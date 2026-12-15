@@ -570,17 +570,9 @@ function buildReport(
             (a.ustasi || "~").localeCompare(b.ustasi || "~", "tr") ||
             (a.imalatBaslangic || a.saleDate || "").localeCompare(b.imalatBaslangic || b.saleDate || "")
         );
-      const ustalar = new Set(list.map((s) => s.ustasi || ""));
-      const unassigned = list.filter((s) => !s.ustasi).length;
-      const late = list.filter((s) => s.imalatBitis && s.imalatBitis < today).length;
       return {
         usesDate: true,
-        summary: [
-          { label: "Açık İş", value: String(list.length), tone: "amber" },
-          { label: "Usta Sayısı", value: String(Array.from(ustalar).filter(Boolean).length), tone: "sky" },
-          { label: "Usta Atanmamış", value: String(unassigned), tone: "rose" },
-          { label: "Bitişi Gecikmiş", value: String(late), tone: "violet" },
-        ],
+        summary: [],
         headers: ["Usta", "Satış No", "Müşteri", "Adres", "İş Adımı", "İmalat Başlangıç", "İmalat Bitiş", "Bekleyen Adım", "Durum"],
         rows: list.map((s) => {
           const ustaId = s.ustasi ? companyIdByName.get(norm(s.ustasi)) : undefined;
