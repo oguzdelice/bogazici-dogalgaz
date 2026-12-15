@@ -27,7 +27,6 @@ import type { StockItem, StockVoucher } from "@/types/gaspro";
 type MainTab = "kartlar" | "rapor" | "fisler";
 type ModalMode = "product" | "movement";
 type MovementType = "Stok GİRİŞ Fişi" | "Stok ÇIKIŞ Fişi";
-type StockAlertFilter = "all" | "out_of_stock" | "critical" | "low_all";
 type ReportDirectionFilter = "all" | "giris" | "cikis";
 
 interface ProductFormState {
@@ -152,7 +151,6 @@ function StoklarContent() {
 
   const [activeTab, setActiveTab] = useState<MainTab>(() => resolveTabParam(tabParam));
   const [search, setSearch] = useState(araParam);
-  const [alertFilter, setAlertFilter] = useState<StockAlertFilter>("all");
   const [stockPage, setStockPage] = useState(1);
   const [voucherPage, setVoucherPage] = useState(1);
 
@@ -300,24 +298,26 @@ function StoklarContent() {
     return Array.from(set);
   }, [stocks]);
 
-  // TAB 1: Stok Kartları
+  // TAB 1: Stok Kartları — stokta olanlar üstte, stokta olmayanlar altta
   const filteredStocks = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return stocks.filter((s) => {
-      const qty = s.quantity || 0;
-      const crit = s.criticalQty || 0;
-      if (alertFilter === "out_of_stock" && qty > 0) return false;
-      if (alertFilter === "critical" && !(qty > 0 && qty <= crit)) return false;
-      if (alertFilter === "low_all" && qty > crit) return false;
-      if (!q) return true;
-      return (
-        (s.code || "").toLowerCase().includes(q) ||
-        (s.name || "").toLowerCase().includes(q) ||
-        (s.group1 || "").toLowerCase().includes(q) ||
-        (s.unit || "").toLowerCase().includes(q)
-      );
-    });
-  }, [stocks, search, alertFilter]);
+    return stocks
+      .filter((s) => {
+        if (!q) return true;
+        return (
+          (s.code || "").toLowerCase().includes(q) ||
+          (s.name || "").toLowerCase().includes(q) ||
+          (s.group1 || "").toLowerCase().includes(q) ||
+          (s.unit || "").toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const aInStock = (a.quantity || 0) > 0 ? 1 : 0;
+        const bInStock = (b.quantity || 0) > 0 ? 1 : 0;
+        if (aInStock !== bInStock) return bInStock - aInStock;
+        return (b.quantity || 0) - (a.quantity || 0);
+      });
+  }, [stocks, search]);
 
   const stockTotalPages = Math.max(1, Math.ceil(filteredStocks.length / PAGE_SIZE));
   const currentStockPage = Math.min(stockPage, stockTotalPages);
@@ -847,7 +847,7 @@ function StoklarContent() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">Stok &amp; Depo</h1>
             <p className="mt-0.5 text-sm text-slate-600">
-              Stok kartı tanımı, giriş/çıkış fişleri, kritik stok uyarıları ve hareket raporları
+              Stok kartı tanımı, giriş/çıkış fişleri ve hareket raporları
             </p>
           </div>
         </div>
@@ -877,97 +877,6 @@ function StoklarContent() {
         </div>
       </div>
 
-      {/* Stokta Yok & Kritik Stok Uyarı Şeridi */}
-      {(summary.outOfStockCount > 0 || summary.criticalOnlyCount > 0) && (
-        <div
-          className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
-            summary.outOfStockCount > 0
-              ? "border-rose-300 bg-gradient-to-r from-rose-50 via-rose-50/70 to-amber-50/70"
-              : "border-amber-300 bg-gradient-to-r from-amber-50 via-amber-50/70 to-white"
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                summary.outOfStockCount > 0
-                  ? "bg-rose-600 text-white shadow-xs"
-                  : "bg-amber-500 text-white shadow-xs"
-              }`}
-            >
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-900">Stok Uyarı Şeridi</div>
-              <p className="mt-0.5 text-xs text-slate-700">
-                {summary.outOfStockCount > 0 && (
-                  <strong className="text-rose-700">
-                    {summary.outOfStockCount} ürün stokta yok
-                  </strong>
-                )}
-                {summary.outOfStockCount > 0 && summary.criticalOnlyCount > 0 && " • "}
-                {summary.criticalOnlyCount > 0 && (
-                  <strong className="text-amber-800">
-                    {summary.criticalOnlyCount} ürün kritik seviyede
-                  </strong>
-                )}
-                . Filtrelemek için aşağıdaki etiketlere tıklayın.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {summary.outOfStockCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  selectMainTab("kartlar");
-                  setAlertFilter((prev) =>
-                    prev === "out_of_stock" ? "all" : "out_of_stock"
-                  );
-                  setStockPage(1);
-                }}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-colors ${
-                  alertFilter === "out_of_stock"
-                    ? "bg-rose-700 text-white shadow-xs ring-2 ring-rose-400/50"
-                    : "bg-rose-600 text-white hover:bg-rose-700"
-                }`}
-              >
-                STOKTA YOK ({summary.outOfStockCount})
-              </button>
-            )}
-            {summary.criticalOnlyCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  selectMainTab("kartlar");
-                  setAlertFilter((prev) => (prev === "critical" ? "all" : "critical"));
-                  setStockPage(1);
-                }}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold transition-colors ${
-                  alertFilter === "critical"
-                    ? "border-amber-600 bg-amber-600 text-white shadow-xs ring-2 ring-amber-400/50"
-                    : "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200"
-                }`}
-              >
-                KRİTİK STOK ({summary.criticalOnlyCount})
-              </button>
-            )}
-            {alertFilter !== "all" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAlertFilter("all");
-                  setStockPage(1);
-                }}
-                className="inline-flex h-9 items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                <X className="h-3.5 w-3.5" /> Tümü
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* 3 Summary KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="flex items-center gap-4 rounded-2xl border border-amber-200/70 border-t-4 border-t-amber-500 bg-gradient-to-b from-amber-50/45 to-white p-5 shadow-xs">
@@ -982,39 +891,17 @@ function StoklarContent() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            selectMainTab("kartlar");
-            setAlertFilter((v) => (v === "low_all" ? "all" : "low_all"));
-            setStockPage(1);
-          }}
-          className={`flex items-center gap-4 rounded-2xl border border-t-4 border-t-rose-500 p-5 text-left shadow-xs transition-colors ${
-            alertFilter !== "all"
-              ? "border-rose-300 bg-rose-50/90"
-              : "border-rose-200/70 bg-gradient-to-b from-rose-50/40 to-white hover:border-rose-300"
-          }`}
-        >
-          <div
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
-              summary.criticalCount > 0
-                ? "bg-rose-100/80 text-rose-600"
-                : "bg-emerald-100/80 text-emerald-600"
-            }`}
-          >
-            <AlertTriangle className="h-6 w-6" />
+        <div className="flex items-center gap-4 rounded-2xl border border-blue-200/70 border-t-4 border-t-blue-500 bg-gradient-to-b from-blue-50/45 to-white p-5 shadow-xs">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-100/80 text-blue-700">
+            <Package className="h-6 w-6" />
           </div>
           <div>
-            <div className="text-xs font-semibold text-rose-800/80">Kritik Stok</div>
-            <div
-              className={`mt-0.5 text-2xl font-bold ${
-                summary.criticalCount > 0 ? "text-rose-600" : "text-emerald-600"
-              }`}
-            >
-              {summary.criticalCount.toLocaleString("tr-TR")}
+            <div className="text-xs font-semibold text-blue-800/80">Stokta Bulunan Ürün</div>
+            <div className="mt-0.5 text-2xl font-bold text-[#0f294a]">
+              {stocks.filter((s) => (s.quantity || 0) > 0).length.toLocaleString("tr-TR")}
             </div>
           </div>
-        </button>
+        </div>
 
         <div className="flex items-center gap-4 rounded-2xl border border-emerald-200/70 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/45 to-white p-5 shadow-xs">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">
@@ -1091,21 +978,6 @@ function StoklarContent() {
                   className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
                 />
               </div>
-
-              {activeTab === "kartlar" && (
-                <label className="inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                  <input
-                    type="checkbox"
-                    checked={alertFilter !== "all"}
-                    onChange={(e) => {
-                      setAlertFilter(e.target.checked ? "low_all" : "all");
-                      setStockPage(1);
-                    }}
-                    className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
-                  />
-                  <span>Sadece Kritik / Tükenenler</span>
-                </label>
-              )}
             </div>
           )}
 
@@ -1142,31 +1014,15 @@ function StoklarContent() {
                   {paginatedStocks.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="px-5 py-12 text-center text-sm text-slate-400">
-                        {alertFilter === "out_of_stock"
-                          ? "Stokta olmayan ürün bulunmuyor."
-                          : alertFilter === "critical" || alertFilter === "low_all"
-                            ? "Kritik seviyede ürün bulunmuyor."
-                            : "Kriterlere uygun ürün bulunamadı."}
+                        Kriterlere uygun ürün bulunamadı.
                       </td>
                     </tr>
                   ) : (
                     paginatedStocks.map((s) => {
                       const qty = s.quantity || 0;
-                      const crit = s.criticalQty || 0;
-                      const isOutOfStock = qty <= 0;
-                      const isCritical = qty > 0 && qty <= crit;
                       const purchasePrice = s.sonAlisFiyati ?? s.ortalamaAlisFiyati ?? 0;
                       return (
-                        <tr
-                          key={s.id}
-                          className={`transition-colors ${
-                            isOutOfStock
-                              ? "bg-rose-50/35 hover:bg-rose-50/60"
-                              : isCritical
-                                ? "bg-amber-50/25 hover:bg-amber-50/50"
-                                : "hover:bg-slate-50/80"
-                          }`}
-                        >
+                        <tr key={s.id} className="transition-colors hover:bg-slate-50/80">
                           <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-semibold text-slate-500">
                             {s.code}
                           </td>
@@ -1179,30 +1035,8 @@ function StoklarContent() {
                           <td className="whitespace-nowrap px-4 py-3.5 text-slate-600">
                             {s.unit || "ADET"}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 text-center">
-                            {isOutOfStock ? (
-                              <div className="inline-flex flex-col items-center gap-0.5">
-                                <span className="inline-flex items-center rounded-full bg-rose-600 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white shadow-xs">
-                                  STOKTA YOK
-                                </span>
-                                <span className="text-[11px] font-semibold text-rose-600">
-                                  {qty} / min {crit}
-                                </span>
-                              </div>
-                            ) : isCritical ? (
-                              <div className="inline-flex flex-col items-center gap-0.5">
-                                <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-amber-900">
-                                  KRİTİK
-                                </span>
-                                <span className="text-[11px] font-semibold text-amber-700">
-                                  {qty} / min {crit}
-                                </span>
-                              </div>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                                {qty}
-                              </span>
-                            )}
+                          <td className="whitespace-nowrap px-4 py-3.5 text-center font-mono font-semibold text-slate-800">
+                            {qty.toLocaleString("tr-TR")}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-right text-slate-600">
                             {formatMoney(purchasePrice)}
