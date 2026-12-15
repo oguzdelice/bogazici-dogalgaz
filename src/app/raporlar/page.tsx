@@ -493,7 +493,10 @@ function buildReport(
         .map((c) => ({ ...c, kalan: c.total - c.paid, cari: accByName.get(norm(c.name)) }))
         .filter((c) => c.kalan > 0.5)
         .filter((c) => match(c.name, c.phone))
-        .sort((a, b) => b.kalan - a.kalan);
+        .sort((a, b) => {
+          const cmp = (b.last || "").localeCompare(a.last || "");
+          return cmp !== 0 ? cmp : b.kalan - a.kalan;
+        });
       const total = list.reduce((s, c) => s + c.kalan, 0);
       return {
         usesDate: true,
