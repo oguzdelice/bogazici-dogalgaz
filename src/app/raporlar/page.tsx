@@ -617,20 +617,9 @@ function buildReport(
         .filter((c) => inRange(c.createdAt))
         .filter((c) => match(c.fullName, c.code, c.mobile, c.phone, c.neighborhood, c.source, c.aboneNo))
         .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-      const withSales = list.filter((c) => (salesBy.get(c.id)?.count || 0) > 0).length;
-      const ciro = list.reduce((s, c) => s + (salesBy.get(c.id)?.total || 0), 0);
-      const kalan = list.reduce((s, c) => {
-        const x = salesBy.get(c.id);
-        return s + (x ? x.total - x.paid : 0);
-      }, 0);
       return {
         usesDate: true,
-        summary: [
-          { label: "Müşteri Sayısı", value: String(list.length), tone: "sky" },
-          { label: "Satış Yapılan", value: String(withSales), tone: "emerald" },
-          { label: "Toplam Ciro", value: tl(ciro), tone: "violet" },
-          { label: "Açık Bakiye", value: tl(kalan), tone: "rose" },
-        ],
+        summary: [],
         headers: ["Kod", "Müşteri", "Tip", "Telefon", "Mahalle", "Kaynak", "Kayıt Tarihi", "Satış", "Ciro (₺)", "Kalan (₺)"],
         rows: list.map((c) => {
           const x = salesBy.get(c.id);
