@@ -1,4 +1,4 @@
-﻿export interface NavSubItem {
+export interface NavSubItem {
   id: string;
   label: string;
   href: string;
@@ -60,7 +60,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "satis-adimlari", label: "İş Adımları", href: "/satislar", slot: "sale-steps" },
       { id: "satis-kampanya", label: "Kampanya Kaydı", href: "/modul/kampanyalar" },
       { id: "satis-rapor", label: "Satış Raporu", href: "/raporlar?tur=satis" },
-      { id: "satis-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
     ],
   },
   {
