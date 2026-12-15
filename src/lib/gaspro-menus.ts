@@ -70,7 +70,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "stok-fisler", label: "Stok Fişi Listesi", href: "/stoklar?sekme=fisler" },
       { id: "stok-hareket", label: "Stok Hareket Raporu", href: "/stoklar?sekme=hareket" },
       { id: "stok-siparis", label: "Siparişler", href: "/modul/siparisler" },
-      { id: "stok-sevk", label: "Sevk Planı", href: "/raporlar?tur=stok-sevk" },
     ],
   },
   {
