@@ -357,26 +357,6 @@ function StoklarContent() {
     });
   }, [flattenedReportRows, reportType, reportStartDate, reportEndDate, reportSearch]);
 
-  const reportSummary = useMemo(() => {
-    let totalInQty = 0;
-    let totalOutQty = 0;
-    let totalAmount = 0;
-    for (const row of filteredReportRows) {
-      if (row.direction === "giris") {
-        totalInQty += row.miktar;
-      } else {
-        totalOutQty += row.miktar;
-      }
-      totalAmount += row.toplamTutar;
-    }
-    return {
-      totalInQty,
-      totalOutQty,
-      netQty: totalInQty - totalOutQty,
-      totalAmount,
-    };
-  }, [filteredReportRows]);
-
   const reportTotalPages = Math.max(1, Math.ceil(filteredReportRows.length / PAGE_SIZE));
   const currentReportPage = Math.min(reportPage, reportTotalPages);
   const paginatedReportRows = useMemo(
@@ -1120,54 +1100,6 @@ function StoklarContent() {
                       <X className="h-4 w-4" />
                     </button>
                   )}
-                </div>
-              </div>
-            </div>
-
-            {/* 4 Report Summary Cards */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-lg border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Toplam Giren Miktar
-                </div>
-                <div className="mt-1.5 text-2xl font-bold text-emerald-700">
-                  +{reportSummary.totalInQty.toLocaleString("tr-TR")}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 border-t-4 border-t-rose-600 bg-white p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Toplam Çıkan Miktar
-                </div>
-                <div className="mt-1.5 text-2xl font-bold text-rose-700">
-                  -{reportSummary.totalOutQty.toLocaleString("tr-TR")}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 border-t-4 border-t-[#0f294a] bg-white p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Net Değişim
-                </div>
-                <div
-                  className={`mt-1.5 text-2xl font-bold ${
-                    reportSummary.netQty > 0
-                      ? "text-emerald-700"
-                      : reportSummary.netQty < 0
-                        ? "text-rose-700"
-                        : "text-slate-700"
-                  }`}
-                >
-                  {reportSummary.netQty > 0 ? "+" : ""}
-                  {reportSummary.netQty.toLocaleString("tr-TR")}
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-slate-200 border-t-4 border-t-amber-600 bg-white p-4">
-                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Toplam Hareket Tutarı (₺)
-                </div>
-                <div className="mt-1.5 text-2xl font-bold text-[#0f294a]">
-                  {formatMoney(reportSummary.totalAmount)}
                 </div>
               </div>
             </div>
