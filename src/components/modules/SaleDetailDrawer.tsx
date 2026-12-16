@@ -2116,17 +2116,9 @@ export function SaleDetailDrawer({
               {/* Installment Plan (Senet / Taksit Planı — Peşinatsız, Esnek Tutarlı ve Doğrudan Tahsilatlı) */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0f294a]">
-                      Taksit &amp; Senet Planı
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      İlk vade tarihi bugünden başlayabilir; plan oluşturduktan
-                      sonra vade tarihlerini ve taksit tutarlarını (örn. 20.000
-                      / 30.000) elle değiştirebilir ve ilk taksiti hemen tahsil
-                      edebilirsiniz.
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Taksit &amp; Senet Planı
+                  </h3>
                   <button
                     type="button"
                     onClick={addManualInstallmentRow}
