@@ -1878,14 +1878,9 @@ export function SaleDetailDrawer({
             <div className="space-y-5">
               {/* Customer Selection Card */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-                <div>
-                  <h3 className="text-sm font-bold text-[#0f294a]">
-                    Müşteri Bilgisi
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Kayıtlı müşteriyi arayıp seçin.
-                  </p>
-                </div>
+                <h3 className="text-sm font-bold text-[#0f294a]">
+                  Müşteri Bilgisi
+                </h3>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                   <div className="sm:col-span-5">
