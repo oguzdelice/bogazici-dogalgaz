@@ -2977,16 +2977,9 @@ export function SaleDetailDrawer({
           {tab === "adimlar" && (
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-[#0f294a]">
-                    6 Aktif SİDAŞ &amp; İş Adımı
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Bir adım tamamlandı işaretlendiğinde işin aktif aşaması{" "}
-                    <strong>otomatik olarak sıradaki tamamlanmamış adıma</strong>{" "}
-                    geçer.
-                  </p>
-                </div>
+                <h3 className="text-sm font-bold text-[#0f294a]">
+                  6 Aktif SİDAŞ &amp; İş Adımı
+                </h3>
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                   <span>İlerleme:</span>
                   <span
