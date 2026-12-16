@@ -6,8 +6,10 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   Briefcase,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   MapPin,
   Pencil,
   Phone,
@@ -19,16 +21,19 @@ import {
   User,
   Wallet,
   X,
+  XCircle,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
+import { computeNextActiveStage } from "@/components/modules/SaleDetailDrawer";
+import { getStepsForSaleCode } from "@/lib/gaspro-menus";
 import {
   formatMoneyTR,
   formatPhoneTR,
   formatTcKimlik,
   parseMoneyTR,
 } from "@/lib/input-format";
-import type { AccountItem, Customer, CustomerAddress, Sale } from "@/types/gaspro";
+import type { AccountItem, Customer, CustomerAddress, Sale, SaleStepRow } from "@/types/gaspro";
 
 const ADDRESS_TYPES = ["Ev", "İş", "Tesisat"] as const;
 
@@ -194,6 +199,11 @@ function MusterilerContent() {
   const [addressSaving, setAddressSaving] = useState(false);
   const [addressForm, setAddressForm] = useState<AddressFormState>(EMPTY_ADDRESS_FORM);
 
+  // Active Workflow edit state
+  const [editingWorkflowSaleId, setEditingWorkflowSaleId] = useState<number | null>(null);
+  const [workflowDraftSteps, setWorkflowDraftSteps] = useState<SaleStepRow[]>([]);
+  const [workflowSaving, setWorkflowSaving] = useState(false);
+
   const stripOneShotUrlParams = useCallback(() => {
     if (!searchParams.has("yeni") && !searchParams.has("id")) return;
     const next = new URLSearchParams(searchParams.toString());
@@ -211,6 +221,8 @@ function MusterilerContent() {
     setShowExtra(Boolean(c.vergiDairesi || c.vergiNo || c.notes));
     setEditingAddressSlot(null);
     setAddressForm(EMPTY_ADDRESS_FORM);
+    setEditingWorkflowSaleId(null);
+    setWorkflowDraftSteps([]);
     stripOneShotUrlParams();
   };
 
@@ -222,6 +234,8 @@ function MusterilerContent() {
     setShowExtra(false);
     setEditingAddressSlot(null);
     setAddressForm(EMPTY_ADDRESS_FORM);
+    setEditingWorkflowSaleId(null);
+    setWorkflowDraftSteps([]);
   };
 
   const backToList = () => {
@@ -230,6 +244,8 @@ function MusterilerContent() {
     setIsNewMode(false);
     setEditingAddressSlot(null);
     setAddressForm(EMPTY_ADDRESS_FORM);
+    setEditingWorkflowSaleId(null);
+    setWorkflowDraftSteps([]);
     stripOneShotUrlParams();
   };
 
@@ -591,6 +607,90 @@ function MusterilerContent() {
       showToast("Adres kaydedilirken bir hata oluştu.");
     } finally {
       setAddressSaving(false);
+    }
+  };
+
+  const activeCustomerSales = useMemo(
+    () => customerSales.filter((s) => !s.closed && !s.iptal),
+    [customerSales]
+  );
+
+  const normalizeSaleSteps = useCallback(
+    (s: Sale): SaleStepRow[] => {
+      const template = getStepsForSaleCode(s.saleCode, data?.catalogs);
+      const existing = s.steps || [];
+      return template.map((st) => {
+        const match = existing.find(
+          (row) =>
+            row.id === st.stageKey ||
+            row.isTanimi.toLowerCase().includes(st.label.toLowerCase()) ||
+            st.label.toLowerCase().includes(row.isTanimi.toLowerCase())
+        );
+        if (match) {
+          return {
+            ...match,
+            id: st.stageKey,
+            isTanimi: st.label,
+            sorumluBolum: match.sorumluBolum || st.dept,
+          };
+        }
+        return {
+          id: st.stageKey,
+          isTanimi: st.label,
+          sorumluBolum: st.dept,
+          isiYapan: s.ustasi || s.salesperson || "",
+          tarih: "",
+          terminTarihi: "",
+          tamamlandi: false,
+        };
+      });
+    },
+    [data?.catalogs]
+  );
+
+  const startEditWorkflow = (s: Sale) => {
+    setEditingWorkflowSaleId(s.id);
+    setWorkflowDraftSteps(normalizeSaleSteps(s));
+  };
+
+  const toggleDraftStep = (idx: number) => {
+    const today = new Date().toISOString().slice(0, 10);
+    setWorkflowDraftSteps((prev) =>
+      prev.map((row, i) =>
+        i === idx
+          ? {
+              ...row,
+              tamamlandi: !row.tamamlandi,
+              tarih: !row.tamamlandi ? row.tarih || today : "",
+            }
+          : row
+      )
+    );
+  };
+
+  const saveWorkflowSteps = async (s: Sale) => {
+    setWorkflowSaving(true);
+    try {
+      const nextStage = computeNextActiveStage(workflowDraftSteps);
+      const res = await fetch("/api/gaspro/sales", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: s.id,
+          steps: workflowDraftSteps,
+          stageCode: nextStage.stageCode,
+          stageName: nextStage.stageName,
+        }),
+      });
+      if (!res.ok) throw new Error("İş akışı güncellenemedi.");
+      await refresh();
+      setEditingWorkflowSaleId(null);
+      setWorkflowDraftSteps([]);
+      showToast(`${s.saleNo} iş akışı güncellendi.`);
+    } catch {
+      showToast("İş akışı kaydedilirken bir hata oluştu.");
+    } finally {
+      setWorkflowSaving(false);
     }
   };
 
@@ -1482,6 +1582,154 @@ function MusterilerContent() {
                       );
                     })}
                   </div>
+                </div>
+              </div>
+
+              {/* 1B. AKTİF İŞ AKIŞI LİSTESİ */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
+                    <ClipboardList className="h-4 w-4 text-blue-600" />
+                    Aktif İş Akışı Listesi ({activeCustomerSales.length})
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  {activeCustomerSales.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-400">
+                      Bu müşteriye ait aktif iş akışı bulunmuyor.
+                    </div>
+                  ) : (
+                    activeCustomerSales.map((s) => {
+                      const isEditingWf = editingWorkflowSaleId === s.id;
+                      const stepsList = isEditingWf
+                        ? workflowDraftSteps
+                        : normalizeSaleSteps(s);
+                      const doneCount = stepsList.filter((r) => r.tamamlandi).length;
+
+                      return (
+                        <div
+                          key={s.id}
+                          className="rounded-xl border border-slate-200/80 bg-slate-50/40 overflow-hidden"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 bg-white px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={`/satislar?id=${s.id}&ara=${encodeURIComponent(s.saleNo)}`}
+                                className="font-mono text-xs font-bold text-blue-600 hover:underline"
+                              >
+                                {s.saleNo}
+                              </Link>
+                              <span className="text-sm font-semibold text-slate-900">
+                                {s.satisIsAdi || s.saleCode || "Doğalgaz İşi"}
+                              </span>
+                              <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 border border-blue-200/80">
+                                {s.stageName || `${doneCount}/${stepsList.length}`}
+                              </span>
+                            </div>
+
+                            {!isEditingWf && (
+                              <button
+                                type="button"
+                                onClick={() => startEditWorkflow(s)}
+                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-600 hover:text-white"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Düzenle
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="divide-y divide-slate-100 bg-white">
+                            {stepsList.map((step, idx) => (
+                              <div
+                                key={`${s.id}-step-${step.id}-${idx}`}
+                                className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-slate-50/60"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-sm font-medium text-slate-900">
+                                    {step.isTanimi}
+                                  </div>
+                                  <div className="text-xs text-slate-500">
+                                    {step.sorumluBolum}
+                                    {step.tarih ? ` • ${formatDateTR(step.tarih)}` : ""}
+                                  </div>
+                                </div>
+
+                                {isEditingWf ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleDraftStep(idx)}
+                                    className={`inline-flex h-8 w-32 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold transition ${
+                                      step.tamamlandi
+                                        ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                        : "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                                    }`}
+                                  >
+                                    {step.tamamlandi ? (
+                                      <>
+                                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                        Yapıldı
+                                      </>
+                                    ) : (
+                                      <>
+                                        <XCircle className="h-4 w-4 text-rose-600" />
+                                        Yapılmadı
+                                      </>
+                                    )}
+                                  </button>
+                                ) : (
+                                  <span
+                                    className={`inline-flex h-8 w-32 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold ${
+                                      step.tamamlandi
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                        : "border-rose-200 bg-rose-50 text-rose-700"
+                                    }`}
+                                  >
+                                    {step.tamamlandi ? (
+                                      <>
+                                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                                        Yapıldı
+                                      </>
+                                    ) : (
+                                      <>
+                                        <XCircle className="h-4 w-4 text-rose-600" />
+                                        Yapılmadı
+                                      </>
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+
+                          {isEditingWf && (
+                            <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingWorkflowSaleId(null);
+                                  setWorkflowDraftSteps([]);
+                                }}
+                                className="h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                              >
+                                Vazgeç
+                              </button>
+                              <button
+                                type="button"
+                                disabled={workflowSaving}
+                                onClick={() => saveWorkflowSteps(s)}
+                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                              >
+                                <Save className="h-3.5 w-3.5" />
+                                {workflowSaving ? "Kaydediliyor..." : "Kaydet"}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
