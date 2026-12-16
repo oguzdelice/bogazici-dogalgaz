@@ -81,7 +81,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "hesap-tahsilat", label: "Tahsilat & Ödeme", href: "/hesaplar?sekme=tahsilat" },
       { id: "hesap-borc", label: "Borçlandırma", href: "/hesaplar?sekme=borclandirma" },
       { id: "hesap-cek", label: "Çek/Senet & Ciro", href: "/hesaplar?sekme=ceksenet" },
-      { id: "hesap-musteri-acik", label: "Müşteri Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
     ],
   },
   {
