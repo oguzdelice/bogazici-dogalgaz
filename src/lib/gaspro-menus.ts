@@ -53,7 +53,7 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
     href: "/satislar",
     badgeKey: "activeSales",
     children: [
-      { id: "satis-yeni", label: "Yeni Satış", href: "/satislar?yeni=1" },
+      { id: "satis-yeni", label: "Yeni İş Başlat", href: "/satislar?yeni=1" },
       { id: "satis-aktif", label: "Aktif Satış Listesi", href: "/satislar?durum=aktif" },
       { id: "satis-kapali", label: "Kapanmış Satış Listesi", href: "/satislar?durum=tamam" },
       { id: "satis-adimlari", label: "İş Adımları", href: "/satislar", slot: "sale-steps" },
