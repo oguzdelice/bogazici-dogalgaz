@@ -17,7 +17,6 @@ import {
   Printer,
   Save,
   Trash2,
-  UserPlus,
   Wrench,
   X,
 } from "lucide-react";
@@ -26,8 +25,6 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { getStepsForSaleCode } from "@/lib/gaspro-menus";
 import { formatMoneyTR, formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
 import type {
-  AccountItem,
-  Customer,
   Sale,
   SaleMaterialRow,
   SalePaymentRow,
@@ -220,30 +217,6 @@ function nextSaleNo(saleNos: string[]): string {
     }
   }
   return `STS-${new Date().getFullYear()}-${maxNum + 1}`;
-}
-
-function nextCustomerCode(codes: string[]): string {
-  let maxNum = 1000;
-  for (const code of codes) {
-    const match = /(\d+)$/.exec(code || "");
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
-  }
-  return `MST-${maxNum + 1}`;
-}
-
-function nextCustomerAccountCode(accounts: AccountItem[]): string {
-  let maxNum = 0;
-  for (const acc of accounts) {
-    const match = /^120\.(\d+)$/.exec((acc.code || "").trim());
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
-  }
-  return `120.${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 export function getStageDef(stageCode: number): ActiveStageDef {
@@ -444,17 +417,6 @@ export function SaleDetailDrawer({
   const [notes, setNotes] = useState(sale?.notes || "");
   const [closed, setClosed] = useState(sale?.closed || false);
   const [chargeToAccount, setChargeToAccount] = useState<boolean>(true);
-
-  // Inline "+ Hızlı Müşteri Ekle" state
-  const [showQuickCustomer, setShowQuickCustomer] = useState(false);
-  const [quickCustSaving, setQuickCustSaving] = useState(false);
-  const [quickCust, setQuickCust] = useState({
-    fullName: "",
-    tcKimlikNo: "",
-    mobile: "",
-    neighborhood: "",
-    aboneNo: "",
-  });
 
   // Payment & Amount states (Senet-only workflow, TR dot-safe string inputs + exact numeric values)
   const initialTotal = sale?.totalAmount || 0;
@@ -712,110 +674,6 @@ export function SaleDetailDrawer({
   const handleUstaHakedisInputChange = (formatted: string, amount: number) => {
     setUstaHakedisStr(formatted);
     setUstaHakedis(Math.max(0, amount));
-  };
-
-  // Inline "+ Hızlı Müşteri Ekle"
-  const handleQuickCustomerSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickCust.fullName.trim()) {
-      showToast("Müşteri adı soyadı zorunludur.");
-      return;
-    }
-    setQuickCustSaving(true);
-    try {
-      const payload: Partial<Customer> = {
-        code: nextCustomerCode(customers.map((c) => c.code)),
-        fullName: quickCust.fullName.trim(),
-        tcKimlikNo: quickCust.tcKimlikNo.trim(),
-        aktif: true,
-        source: "Doğrudan",
-        musteriTipi: "Bireysel",
-        mobile: quickCust.mobile.trim(),
-        phone: quickCust.mobile.trim(),
-        neighborhood: quickCust.neighborhood.trim(),
-        address: quickCust.neighborhood.trim(),
-        street: "",
-        avenue: "",
-        siteName: "",
-        apartment: "",
-        aboneNo: quickCust.aboneNo.trim(),
-        riskType: "Normal",
-        notes: "",
-        createdAt: todayISO(),
-      };
-      const res = await fetch("/api/gaspro/customers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || "Müşteri eklenemedi.");
-      }
-      const json = (await res.json()) as { item?: Customer };
-
-      // Otomatik Cari Hesap Oluşturma (Hızlı Müşteri Ekle)
-      const savedName = (json.item?.fullName || payload.fullName || "").trim();
-      let accountCreated = false;
-      const hasExistingAccount = accounts.some(
-        (a) =>
-          (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
-          savedName.toLocaleLowerCase("tr-TR")
-      );
-      if (!hasExistingAccount && savedName) {
-        try {
-          const accRes = await fetch("/api/gaspro/accounts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              type: "Müşteri",
-              code: nextCustomerAccountCode(accounts),
-              name: savedName,
-              debit: 0,
-              credit: 0,
-              currency: "TRY",
-              aktif: true,
-            }),
-          });
-          if (accRes.ok) {
-            accountCreated = true;
-          }
-        } catch {
-          // Non-blocking auto account creation
-        }
-      }
-
-      await refresh();
-      if (json.item?.id) {
-        setCustomerId(json.item.id);
-        if (json.item.aboneNo) setAboneNo(json.item.aboneNo);
-        setInvoiceFullName(json.item.fullName || payload.fullName || "");
-        setInvoiceTcKimlikNo(json.item.tcKimlikNo || payload.tcKimlikNo || "");
-        setInvoicePhone(json.item.mobile || json.item.phone || "");
-        setInvoiceAddress(json.item.address || json.item.neighborhood || "");
-      }
-      setQuickCust({
-        fullName: "",
-        tcKimlikNo: "",
-        mobile: "",
-        neighborhood: "",
-        aboneNo: "",
-      });
-      setShowQuickCustomer(false);
-      showToast(
-        accountCreated
-          ? `"${payload.fullName}" ve cari hesap kartı oluşturuldu, seçildi.`
-          : `"${payload.fullName}" eklendi ve seçildi.`
-      );
-    } catch (error) {
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Hızlı müşteri eklenirken hata oluştu."
-      );
-    } finally {
-      setQuickCustSaving(false);
-    }
   };
 
   // Toggle step completion + auto-advance to first INCOMPLETE stage (or last / Tamamlandı if all done)
@@ -2020,145 +1878,14 @@ export function SaleDetailDrawer({
             <div className="space-y-5">
               {/* Customer Selection Card */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0f294a]">
-                      Müşteri Bilgisi
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Kayıtlı müşteriyi seçin veya sayfadan ayrılmadan hızlıca
-                      yeni müşteri ekleyin.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowQuickCustomer((v) => !v)}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                  >
-                    <UserPlus className="h-4 w-4" />
-                    {showQuickCustomer ? "Vazgeç" : "+ Hızlı Müşteri Ekle"}
-                  </button>
+                <div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Müşteri Bilgisi
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Kayıtlı müşteriyi arayıp seçin.
+                  </p>
                 </div>
-
-                {/* Inline Quick Customer Form */}
-                {showQuickCustomer && (
-                  <form
-                    onSubmit={handleQuickCustomerSave}
-                    className="rounded-xl border border-blue-200 bg-blue-50/50 p-4 space-y-3"
-                  >
-                    <div className="text-xs font-bold text-blue-900">
-                      Hızlı Müşteri Kaydı
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Ad Soyad *
-                        </label>
-                        <input
-                          required
-                          value={quickCust.fullName}
-                          onChange={(e) =>
-                            setQuickCust((p) => ({
-                              ...p,
-                              fullName: e.target.value,
-                            }))
-                          }
-                          placeholder="Örn: Ahmet Yılmaz"
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          T.C. Kimlik No
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={11}
-                          value={quickCust.tcKimlikNo}
-                          onChange={(e) =>
-                            setQuickCust((p) => ({
-                              ...p,
-                              tcKimlikNo: formatTcKimlik(e.target.value),
-                            }))
-                          }
-                          placeholder="11 haneli T.C."
-                          className="h-10 w-full max-w-[165px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Cep Telefonu
-                        </label>
-                        <input
-                          type="tel"
-                          inputMode="numeric"
-                          maxLength={14}
-                          value={quickCust.mobile}
-                          onChange={(e) =>
-                            setQuickCust((p) => ({
-                              ...p,
-                              mobile: formatPhoneTR(e.target.value),
-                            }))
-                          }
-                          placeholder="0533 123 45 56"
-                          className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Abone No
-                        </label>
-                        <input
-                          value={quickCust.aboneNo}
-                          onChange={(e) =>
-                            setQuickCust((p) => ({
-                              ...p,
-                              aboneNo: e.target.value,
-                            }))
-                          }
-                          placeholder="SİDAŞ abone no"
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Mahalle / Adres
-                        </label>
-                        <input
-                          value={quickCust.neighborhood}
-                          onChange={(e) =>
-                            setQuickCust((p) => ({
-                              ...p,
-                              neighborhood: e.target.value,
-                            }))
-                          }
-                          placeholder="Mahalle, sokak, daire..."
-                          className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickCustomer(false)}
-                        className="h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                      >
-                        İptal
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={quickCustSaving}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-                      >
-                        <Check className="h-4 w-4" />
-                        {quickCustSaving
-                          ? "Kaydediliyor..."
-                          : "Kaydet ve Seç"}
-                      </button>
-                    </div>
-                  </form>
-                )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
                   <div className="sm:col-span-5">
