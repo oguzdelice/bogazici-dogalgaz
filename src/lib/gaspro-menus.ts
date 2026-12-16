@@ -115,7 +115,7 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "rapor-stok", label: "Günlük Stok Raporu", href: "/raporlar?tur=stok" },
       { id: "rapor-stok-sevk", label: "Stok Sevk Planı", href: "/raporlar?tur=stok-sevk" },
       { id: "rapor-ceksenet", label: "Ödenmeyen Çek/Senet Vadeleri", href: "/raporlar?tur=ceksenet" },
-      { id: "rapor-acik", label: "Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
+      { id: "rapor-acik", label: "Müşteri Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
       { id: "rapor-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
       { id: "rapor-musteri", label: "Müşteri Raporu", href: "/raporlar?tur=musteri" },
     ],
