@@ -134,13 +134,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
 export const SEARCH_OPTIONS: SearchOption[] = [
   { code: "M", label: "Müşteri" },
   { code: "F", label: "Firma/Usta" },
-  { code: "L", label: "Telefon" },
-  { code: "N", label: "Abone No" },
-  { code: "U", label: "Ürün Seri No" },
-  { code: "A", label: "Apartman" },
-  { code: "T", label: "Site" },
-  { code: "C", label: "Cadde" },
-  { code: "O", label: "Sokak" },
 ];
 
 export const SALE_STAGES: TreeStageItem[] = [
