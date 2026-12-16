@@ -1757,54 +1757,60 @@ export function SaleDetailDrawer({
                   ? "Yeni İş & Satış Başlat"
                   : `${activeSale.saleNo} — ${selectedCustomer?.fullName || activeSale.customerName}`}
               </h2>
-              <span
-                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-xs ${
-                  allStepsCompleted
-                    ? "border-emerald-300 bg-emerald-500 text-white"
-                    : currentStageDef.badgeClass
-                }`}
-              >
-                {allStepsCompleted ? "Tamamlandı" : currentStageDef.label}
-              </span>
-              <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
-                {paymentMethod}
-              </span>
-              {closed && (
-                <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
-                  Kapandı
-                </span>
+              {!isNew && (
+                <>
+                  <span
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-xs ${
+                      allStepsCompleted
+                        ? "border-emerald-300 bg-emerald-500 text-white"
+                        : currentStageDef.badgeClass
+                    }`}
+                  >
+                    {allStepsCompleted ? "Tamamlandı" : currentStageDef.label}
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
+                    {paymentMethod}
+                  </span>
+                  {closed && (
+                    <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
+                      Kapandı
+                    </span>
+                  )}
+                </>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-blue-100/90">
-              <span>
-                Tutar:{" "}
-                <strong className="text-white">
-                  {effectiveTotalAmount.toLocaleString("tr-TR")} ₺
-                </strong>
-              </span>
-              <span>
-                Ödenen:{" "}
-                <strong className="text-emerald-300">
-                  {paidAmount.toLocaleString("tr-TR")} ₺
-                </strong>
-              </span>
-              <span>
-                Kalan:{" "}
-                <strong
-                  className={
-                    remainingAmount > 0 ? "text-rose-200" : "text-emerald-300"
-                  }
-                >
-                  {remainingAmount.toLocaleString("tr-TR")} ₺
-                </strong>
-              </span>
-              <span>
-                SİDAŞ:{" "}
-                <strong className="text-white">
-                  {completedStepsCount}/{steps.length}
-                </strong>
-              </span>
-            </div>
+            {!isNew && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-blue-100/90">
+                <span>
+                  Tutar:{" "}
+                  <strong className="text-white">
+                    {effectiveTotalAmount.toLocaleString("tr-TR")} ₺
+                  </strong>
+                </span>
+                <span>
+                  Ödenen:{" "}
+                  <strong className="text-emerald-300">
+                    {paidAmount.toLocaleString("tr-TR")} ₺
+                  </strong>
+                </span>
+                <span>
+                  Kalan:{" "}
+                  <strong
+                    className={
+                      remainingAmount > 0 ? "text-rose-200" : "text-emerald-300"
+                    }
+                  >
+                    {remainingAmount.toLocaleString("tr-TR")} ₺
+                  </strong>
+                </span>
+                <span>
+                  SİDAŞ:{" "}
+                  <strong className="text-white">
+                    {completedStepsCount}/{steps.length}
+                  </strong>
+                </span>
+              </div>
+            )}
           </div>
         </div>
 
