@@ -2002,16 +2002,9 @@ export function SaleDetailDrawer({
               {/* MÜŞTERİYİ BORÇLANDIR & SENETLİ SATIŞ */}
               <div className="rounded-2xl border border-blue-200/80 border-t-4 border-t-blue-600 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0f294a]">
-                      Müşteriyi Borçlandır &amp; Senetli Satış Tutarı
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Anlaşma toplam tutarını (örn. 50.000) girin ve aşağıdan
-                      senet / taksit planını oluşturun; taksitler tahsil
-                      edildikçe kalan bakiye anında güncellenir.
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Müşteriyi Borçlandır &amp; Senetli Satış Tutarı
+                  </h3>
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
                       Senetli / Vadeli Satış
