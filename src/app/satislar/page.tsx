@@ -89,6 +89,9 @@ function SatislarContent() {
     setCustomerFilterId(urlCustomerFilterId);
     setSearch(araParam);
     setPage(1);
+    if (yeniParam !== "1" && parsedSaleId === null) {
+      setDrawer(null);
+    }
   }
 
   // ?yeni=1 opens the new sale drawer; ?id=<saleId> opens that sale's edit drawer
@@ -108,6 +111,8 @@ function SatislarContent() {
         saleId: parsedSaleId,
         sessionKey: (prev?.sessionKey || 0) + 1,
       }));
+    } else {
+      setDrawer(null);
     }
   }
 
