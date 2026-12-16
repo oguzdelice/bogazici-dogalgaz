@@ -169,6 +169,10 @@ function StoklarContent() {
     if (tabParam === "fis") {
       setModalMode("movement");
       setModalOpen(true);
+      setDetailVoucher(null);
+    } else {
+      setModalOpen(false);
+      setDetailVoucher(null);
     }
   }
 
@@ -180,6 +184,9 @@ function StoklarContent() {
       setProductForm({ ...EMPTY_PRODUCT, code: nextStockCode(stocks.map((s) => s.code)) });
       setModalMode("product");
       setModalOpen(true);
+      setDetailVoucher(null);
+    } else if (tabParam !== "fis") {
+      setModalOpen(false);
     }
   }
 
@@ -189,12 +196,18 @@ function StoklarContent() {
     setPrevAraParam(araParam);
     setSearch(araParam);
     setStockPage(1);
-    if (araParam) setActiveTab("kartlar");
+    if (araParam) {
+      setActiveTab("kartlar");
+      setModalOpen(false);
+      setDetailVoucher(null);
+    }
   }
 
   const selectMainTab = useCallback(
     (nextTab: MainTab) => {
       setActiveTab(nextTab);
+      setModalOpen(false);
+      setDetailVoucher(null);
       const sp = new URLSearchParams(searchParams.toString());
       sp.delete("tab");
       sp.delete("yeni");
