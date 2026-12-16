@@ -3117,15 +3117,9 @@ export function SaleDetailDrawer({
               {/* Invoice Header & Customer Info Card */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0f294a]">
-                      Fatura &amp; Müşteri Bilgileri
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Müşteri bilgileri karttan otomatik doldurulur; T.C. Kimlik
-                      No ve adres bilgilerini fatura öncesi düzenleyebilirsiniz.
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Fatura &amp; Müşteri Bilgileri
+                  </h3>
                   <button
                     type="button"
                     onClick={handlePrintInvoicePdf}
