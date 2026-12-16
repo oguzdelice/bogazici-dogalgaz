@@ -718,7 +718,7 @@ function SatislarContent() {
                           <button
                             type="button"
                             onClick={() => openEditDrawer(s)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 shadow-2xs transition hover:border-blue-600 hover:bg-blue-600 hover:text-white"
                           >
                             <FolderOpen className="h-3.5 w-3.5" />
                             Aç / Yönet
@@ -727,7 +727,7 @@ function SatislarContent() {
                             type="button"
                             aria-label={`${s.saleNo} kaydını sil`}
                             onClick={() => deleteSale(s)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50"
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-rose-600 transition hover:bg-rose-50"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
