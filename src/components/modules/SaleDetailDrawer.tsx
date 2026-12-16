@@ -2601,15 +2601,9 @@ export function SaleDetailDrawer({
               {/* Malzeme Ekleme + Stok Kontrolü */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#0f294a]">
-                      Malzeme &amp; Stok Seçimi
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Her stok kartının yanında mevcut adet gösterilir; stok
-                      yoksa veya yetersizse anında uyarı verilir.
-                    </p>
-                  </div>
+                  <h3 className="text-sm font-bold text-[#0f294a]">
+                    Malzeme &amp; Stok Seçimi
+                  </h3>
                   <div className="flex items-center gap-2">
                     <input
                       type="date"
