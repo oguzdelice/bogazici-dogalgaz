@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   Landmark,
+  Pencil,
   PlusCircle,
   Repeat2,
   Search,
@@ -22,6 +23,7 @@ import {
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
 import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
+import { formatMoneyTR } from "@/lib/input-format";
 import type { AccountItem, AccountVoucher } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
@@ -77,6 +79,46 @@ interface CiroFormState {
   tarih: string;
   aciklama: string;
 }
+
+interface EditVoucherFormState {
+  id: number;
+  fisTuru: string;
+  fisNo: string;
+  fisTarihi: string;
+  targetType: "Müşteri" | "Firma";
+  counterparty: string;
+  odemeCinsi: string;
+  belgeNo: string;
+  vade: string;
+  banka: string;
+  senetSubesi: string;
+  tutar: string;
+  aciklama: string;
+}
+
+const EDITABLE_VOUCHER_TYPES = [
+  "Tahsilat Fişi",
+  "Gelir Fişi",
+  "Ödeme Fişi",
+  "Gider Fişi",
+  "Usta Hakedişi Ödemesi",
+  "Borçlandırma Fişi",
+  "Alacaklandırma Fişi",
+  "Çek Girişi",
+  "Senet Girişi",
+  "Çek/Senet Ciro Fişi",
+] as const;
+
+const EDITABLE_PAYMENT_METHODS = [
+  "Peşin",
+  "Nakit",
+  "Havale / EFT",
+  "Kredi Kartı",
+  "Senet",
+  "Çek",
+  "Cari Borçlandırma",
+  "Cari Alacaklandırma",
+] as const;
 
 function parseTurkishNumber(raw: string | number): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? raw : NaN;
@@ -392,6 +434,8 @@ function HesaplarContent() {
   );
   const [ciroModalOpen, setCiroModalOpen] = useState(false);
   const [ciroForm, setCiroForm] = useState<CiroFormState>(() => createInitialCiroForm());
+  const [editingVoucher, setEditingVoucher] = useState<AccountVoucher | null>(null);
+  const [editVoucherForm, setEditVoucherForm] = useState<EditVoucherFormState | null>(null);
   const [ledgerAccount, setLedgerAccount] = useState<AccountItem | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -436,6 +480,11 @@ function HesaplarContent() {
     setInstrumentModalOpen(false);
     stripYeniParam();
   }, [stripYeniParam]);
+
+  const closeEditVoucherModal = useCallback(() => {
+    setEditingVoucher(null);
+    setEditVoucherForm(null);
+  }, []);
 
   // Sync URL query params cleanly during render
   const urlKey = `${yeniParam ?? ""}|${tabParam ?? ""}|${sekmeParam ?? ""}|${araParam}|${tipParam ?? ""}|${bakiyeParam ?? ""}`;
@@ -491,11 +540,13 @@ function HesaplarContent() {
       debitModalOpen ||
       instrumentModalOpen ||
       ciroModalOpen ||
+      editingVoucher !== null ||
       ledgerAccount !== null;
     if (!hasOpenModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (ledgerAccount) setLedgerAccount(null);
+        if (editingVoucher) closeEditVoucherModal();
+        else if (ledgerAccount) setLedgerAccount(null);
         else if (ciroModalOpen) setCiroModalOpen(false);
         else if (instrumentModalOpen) closeInstrumentModal();
         else if (debitModalOpen) closeDebitModal();
@@ -509,7 +560,9 @@ function HesaplarContent() {
     debitModalOpen,
     instrumentModalOpen,
     ciroModalOpen,
+    editingVoucher,
     ledgerAccount,
+    closeEditVoucherModal,
     closeInstrumentModal,
     closeDebitModal,
     closeVoucherModal,
@@ -919,6 +972,57 @@ function HesaplarContent() {
     setCiroModalOpen(true);
   };
 
+  const openEditVoucherModal = (v: AccountVoucher) => {
+    const lowerType = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+    const isAlacaklandirma =
+      lowerType.includes("alacaklandır") || lowerType.includes("alacaklandir");
+    let targetType: "Müşteri" | "Firma" = "Müşteri";
+    if (v.firmaAdi && !v.musteriAdi) {
+      targetType = "Firma";
+    } else if (v.musteriAdi) {
+      targetType = "Müşteri";
+    } else if (
+      (v.borcluHesapKodu || "").trim().startsWith("320") ||
+      (v.alacakliHesapKodu || "").trim().startsWith("320") ||
+      isUstaVoucher(v.fisTuru) ||
+      isCiroVoucher(v.fisTuru) ||
+      lowerType.includes("ödeme") ||
+      lowerType.includes("odeme") ||
+      lowerType.includes("gider")
+    ) {
+      targetType = "Firma";
+    }
+
+    let rawCp = (v.musteriAdi || v.firmaAdi || "").trim();
+    if (!rawCp) {
+      const fallbackAccName = isDebitVoucher(v.fisTuru)
+        ? v.borcluHesapAdi
+        : isAlacaklandirma
+          ? v.alacakliHesapAdi
+          : "";
+      rawCp = (fallbackAccName || "")
+        .replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "")
+        .trim();
+    }
+
+    setEditingVoucher(v);
+    setEditVoucherForm({
+      id: v.id,
+      fisTuru: v.fisTuru || "Tahsilat Fişi",
+      fisNo: v.fisNo || "",
+      fisTarihi: (v.fisTarihi || todayIso()).slice(0, 10),
+      targetType,
+      counterparty: rawCp,
+      odemeCinsi: v.odemeCinsi || "Peşin",
+      belgeNo: v.belgeNo || v.makbuzNo || "",
+      vade: (v.vade || "").slice(0, 10),
+      banka: v.banka || "",
+      senetSubesi: v.senetSubesi || "",
+      tutar: formatMoneyTR(v.toplamTutar || v.tutar || 0),
+      aciklama: v.aciklama || "",
+    });
+  };
+
   // Helper: deduct customer payment across open sales (FIFO) so Müşteriler & Satışlar debt updates immediately
   const applyPaymentToCustomerSales = async (counterpartyName: string, amount: number) => {
     const cleanName = counterpartyName.trim().toLocaleLowerCase("tr-TR");
@@ -958,6 +1062,348 @@ function HesaplarContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bulkUpdates }),
       });
+    }
+  };
+
+  // Reverse previously applied customer payment across paid sales (LIFO) when a voucher is reduced or reassigned
+  const reversePaymentFromCustomerSales = async (counterpartyName: string, amount: number) => {
+    const cleanName = counterpartyName.trim().toLocaleLowerCase("tr-TR");
+    if (!cleanName || amount <= 0) return;
+
+    const allSales = data?.sales || [];
+    const matchedCust = customers.find(
+      (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === cleanName
+    );
+
+    const paidSales = allSales
+      .filter((s) => {
+        if (s.iptal) return false;
+        if ((s.paidAmount || 0) <= 0) return false;
+        if (matchedCust && s.customerId === matchedCust.id) return true;
+        return (s.customerName || "").trim().toLocaleLowerCase("tr-TR") === cleanName;
+      })
+      .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || "") || b.id - a.id);
+
+    let left = amount;
+    const bulkUpdates: Array<{ id: number; paidAmount: number }> = [];
+    for (const s of paidSales) {
+      if (left <= 0) break;
+      const currentPaid = Math.max(0, s.paidAmount || 0);
+      const deducted = Math.min(currentPaid, left);
+      if (deducted > 0) {
+        const nextPaid = Math.max(0, Math.round((currentPaid - deducted) * 100) / 100);
+        bulkUpdates.push({ id: s.id, paidAmount: nextPaid });
+        left = Math.round((left - deducted) * 100) / 100;
+      }
+    }
+
+    if (bulkUpdates.length > 0) {
+      await fetch("/api/gaspro/sales", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bulkUpdates }),
+      });
+    }
+  };
+
+  const getVoucherCariEffect = (v: {
+    fisTuru: string;
+    musteriAdi?: string;
+    firmaAdi?: string;
+    borcluHesapAdi?: string;
+    alacakliHesapAdi?: string;
+    tutar: number;
+  }): {
+    counterparty: string;
+    allowedTypes: Array<AccountItem["type"]>;
+    field: "debit" | "credit";
+    amount: number;
+    affectsCustomerSales: boolean;
+  } | null => {
+    const amount = Number(v.tutar) || 0;
+    if (amount <= 0) return null;
+    const lower = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+    const hasFirmaOnly = Boolean(v.firmaAdi && !v.musteriAdi);
+    const hasMusteriOnly = Boolean(v.musteriAdi && !v.firmaAdi);
+
+    if (lower.includes("tahsilat")) {
+      const cp = (v.musteriAdi || v.firmaAdi || "").trim();
+      if (!cp) return null;
+      return {
+        counterparty: cp,
+        allowedTypes: hasFirmaOnly ? ["Firma/Usta", "Müşteri"] : ["Müşteri", "Firma/Usta"],
+        field: "credit",
+        amount,
+        affectsCustomerSales: !hasFirmaOnly,
+      };
+    }
+
+    if (lower.includes("alacaklandır") || lower.includes("alacaklandir")) {
+      const cp = (v.musteriAdi || v.firmaAdi || v.alacakliHesapAdi || "").trim();
+      if (!cp) return null;
+      return {
+        counterparty: cp,
+        allowedTypes: hasFirmaOnly ? ["Firma/Usta"] : ["Müşteri", "Firma/Usta"],
+        field: "credit",
+        amount,
+        affectsCustomerSales: Boolean(v.musteriAdi),
+      };
+    }
+
+    if (isDebitVoucher(v.fisTuru)) {
+      const cp = (v.musteriAdi || v.firmaAdi || v.borcluHesapAdi || "").trim();
+      if (!cp) return null;
+      return {
+        counterparty: cp,
+        allowedTypes: hasFirmaOnly ? ["Firma/Usta"] : ["Müşteri", "Firma/Usta"],
+        field: "debit",
+        amount,
+        affectsCustomerSales: false,
+      };
+    }
+
+    if (
+      lower.includes("ödeme") ||
+      lower.includes("odeme") ||
+      isUstaVoucher(v.fisTuru) ||
+      isCiroVoucher(v.fisTuru)
+    ) {
+      const cp = (v.firmaAdi || v.musteriAdi || "").trim();
+      if (!cp) return null;
+      return {
+        counterparty: cp,
+        allowedTypes: hasMusteriOnly ? ["Müşteri", "Firma/Usta"] : ["Firma/Usta", "Müşteri"],
+        field: "debit",
+        amount,
+        affectsCustomerSales: false,
+      };
+    }
+
+    return null;
+  };
+
+  const handleUpdateVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingVoucher || !editVoucherForm) return;
+
+    const numericAmount = parseTurkishNumber(editVoucherForm.tutar);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      showToast("Lütfen geçerli bir tutar giriniz.");
+      return;
+    }
+
+    const fisNoTrimmed = editVoucherForm.fisNo.trim() || editingVoucher.fisNo;
+    const cp = editVoucherForm.counterparty.trim();
+    const isFirma = editVoucherForm.targetType === "Firma";
+    const fisTuru = editVoucherForm.fisTuru.trim() || editingVoucher.fisTuru;
+    const odemeCinsi = editVoucherForm.odemeCinsi.trim() || "Peşin";
+    const lowerType = fisTuru.toLocaleLowerCase("tr-TR");
+    const isAlacaklandirma =
+      lowerType.includes("alacaklandır") || lowerType.includes("alacaklandir");
+
+    const matchedAcc = cp
+      ? findMatchingAccount(
+          cp,
+          undefined,
+          isFirma ? ["Firma/Usta", "Müşteri"] : ["Müşteri", "Firma/Usta"]
+        )
+      : undefined;
+
+    let borcluHesapKodu = editingVoucher.borcluHesapKodu || "";
+    let borcluHesapAdi = editingVoucher.borcluHesapAdi || "";
+    let alacakliHesapKodu = editingVoucher.alacakliHesapKodu || "";
+    let alacakliHesapAdi = editingVoucher.alacakliHesapAdi || "";
+    let musteriAdi = isFirma ? "" : cp;
+    let firmaAdi = isFirma ? cp : "";
+
+    const standardKinds: ReadonlyArray<string> = [
+      "Tahsilat Fişi",
+      "Gelir Fişi",
+      "Ödeme Fişi",
+      "Gider Fişi",
+      "Usta Hakedişi Ödemesi",
+    ];
+
+    if (standardKinds.includes(fisTuru)) {
+      const mapped = buildAccountMapping(fisTuru as VoucherKind, odemeCinsi, cp);
+      borcluHesapKodu = mapped.borcluHesapKodu;
+      borcluHesapAdi = mapped.borcluHesapAdi;
+      alacakliHesapKodu = mapped.alacakliHesapKodu;
+      alacakliHesapAdi = mapped.alacakliHesapAdi;
+      musteriAdi = isFirma ? "" : cp;
+      firmaAdi = isFirma ? cp : "";
+    } else if (isDebitVoucher(fisTuru)) {
+      const accountCode = matchedAcc?.code || (isFirma ? "320.01" : "120.01");
+      borcluHesapKodu = accountCode;
+      borcluHesapAdi = matchedAcc?.name || cp || "Cari Hesap";
+      alacakliHesapKodu = "600.01";
+      alacakliHesapAdi = "Satış / Hizmet Gelirleri";
+    } else if (isAlacaklandirma) {
+      const accountCode = matchedAcc?.code || (isFirma ? "320.01" : "120.01");
+      borcluHesapKodu = "610.01";
+      borcluHesapAdi = "İade / Alacaklandırma";
+      alacakliHesapKodu = accountCode;
+      alacakliHesapAdi = matchedAcc?.name || cp || "Cari Hesap";
+    } else if (lowerType.includes("çek girişi") || lowerType.includes("senet girişi")) {
+      const isCek = lowerType.includes("çek");
+      borcluHesapKodu = isCek ? "101.01" : "121.01";
+      borcluHesapAdi = isCek ? "Alınan Çekler Portföyü" : "Alacak Senetleri Portföyü";
+      alacakliHesapKodu = matchedAcc?.code || (isFirma ? "320.01" : "120.01");
+      alacakliHesapAdi = matchedAcc?.name || cp || "Cari Hesap";
+    } else if (isCiroVoucher(fisTuru)) {
+      const isSenet = odemeCinsi.toLocaleLowerCase("tr-TR").includes("senet");
+      borcluHesapKodu = matchedAcc?.code || "320.01";
+      borcluHesapAdi = matchedAcc?.name || cp || "Firma / Usta";
+      alacakliHesapKodu = isSenet ? "121.01" : "101.01";
+      alacakliHesapAdi = isSenet ? "Alacak Senetleri Portföyü" : "Alınan Çekler Portföyü";
+      musteriAdi = editingVoucher.musteriAdi || "";
+      firmaAdi = cp;
+    }
+
+    setSaving(true);
+    try {
+      const patchPayload = {
+        id: editingVoucher.id,
+        fisTuru,
+        fisNo: fisNoTrimmed,
+        fisTarihi: editVoucherForm.fisTarihi || todayIso(),
+        borcluHesapKodu,
+        borcluHesapAdi,
+        alacakliHesapKodu,
+        alacakliHesapAdi,
+        musteriAdi,
+        firmaAdi,
+        odemeCinsi,
+        belgeNo: editVoucherForm.belgeNo.trim(),
+        vade: editVoucherForm.vade.trim(),
+        banka: editVoucherForm.banka.trim(),
+        senetSubesi: editVoucherForm.senetSubesi.trim(),
+        tutar: numericAmount,
+        toplamTutar: numericAmount,
+        aciklama: editVoucherForm.aciklama.trim(),
+      };
+
+      const res = await fetch("/api/gaspro/accountVouchers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patchPayload),
+      });
+      if (!res.ok) throw new Error("Fiş güncellenemedi");
+
+      // Reconcile Cari Account balances (reverse old voucher effect, apply updated voucher effect)
+      const oldAmount = editingVoucher.toplamTutar || editingVoucher.tutar || 0;
+      const oldEffect = getVoucherCariEffect({
+        fisTuru: editingVoucher.fisTuru,
+        musteriAdi: editingVoucher.musteriAdi,
+        firmaAdi: editingVoucher.firmaAdi,
+        borcluHesapAdi: editingVoucher.borcluHesapAdi,
+        alacakliHesapAdi: editingVoucher.alacakliHesapAdi,
+        tutar: oldAmount,
+      });
+      const newEffect = getVoucherCariEffect({
+        fisTuru,
+        musteriAdi,
+        firmaAdi,
+        borcluHesapAdi,
+        alacakliHesapAdi,
+        tutar: numericAmount,
+      });
+
+      const accountDeltas = new Map<
+        number,
+        { acc: AccountItem; debitDelta: number; creditDelta: number }
+      >();
+      const recordDelta = (acc: AccountItem, field: "debit" | "credit", delta: number) => {
+        const entry = accountDeltas.get(acc.id) || { acc, debitDelta: 0, creditDelta: 0 };
+        if (field === "debit") entry.debitDelta += delta;
+        else entry.creditDelta += delta;
+        accountDeltas.set(acc.id, entry);
+      };
+
+      if (oldEffect) {
+        const oldAcc = findMatchingAccount(
+          oldEffect.counterparty,
+          undefined,
+          oldEffect.allowedTypes
+        );
+        if (oldAcc) recordDelta(oldAcc, oldEffect.field, -oldEffect.amount);
+      }
+      if (newEffect) {
+        const newAcc = findMatchingAccount(
+          newEffect.counterparty,
+          undefined,
+          newEffect.allowedTypes
+        );
+        if (newAcc) recordDelta(newAcc, newEffect.field, newEffect.amount);
+      }
+
+      for (const { acc, debitDelta, creditDelta } of accountDeltas.values()) {
+        if (Math.abs(debitDelta) < 0.001 && Math.abs(creditDelta) < 0.001) continue;
+        const nextDebit = Math.max(0, Math.round(((acc.debit || 0) + debitDelta) * 100) / 100);
+        const nextCredit = Math.max(0, Math.round(((acc.credit || 0) + creditDelta) * 100) / 100);
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: acc.id,
+            debit: nextDebit,
+            credit: nextCredit,
+          }),
+        });
+        if (ledgerAccount && ledgerAccount.id === acc.id) {
+          setLedgerAccount({ ...acc, debit: nextDebit, credit: nextCredit });
+        }
+      }
+
+      // Reconcile Customer Sales paidAmount if applicable
+      const oldSaleCredit = oldEffect?.affectsCustomerSales ? oldEffect.amount : 0;
+      const newSaleCredit = newEffect?.affectsCustomerSales ? newEffect.amount : 0;
+
+      if (editingVoucher.satisNo && (oldSaleCredit > 0 || newSaleCredit > 0)) {
+        const linkedSale = (data?.sales || []).find(
+          (s) => s.saleNo === editingVoucher.satisNo
+        );
+        if (linkedSale) {
+          const saleDelta = newSaleCredit - oldSaleCredit;
+          if (Math.abs(saleDelta) >= 0.01) {
+            const nextPaid = Math.max(
+              0,
+              Math.round(((linkedSale.paidAmount || 0) + saleDelta) * 100) / 100
+            );
+            await fetch("/api/gaspro/sales", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: linkedSale.id, paidAmount: nextPaid }),
+            });
+          }
+        }
+      } else if (oldSaleCredit > 0 || newSaleCredit > 0) {
+        const oldCpNorm = (oldEffect?.counterparty || "").trim().toLocaleLowerCase("tr-TR");
+        const newCpNorm = (newEffect?.counterparty || "").trim().toLocaleLowerCase("tr-TR");
+        if (oldCpNorm && oldCpNorm === newCpNorm) {
+          const diff = Math.round((newSaleCredit - oldSaleCredit) * 100) / 100;
+          if (diff > 0) {
+            await applyPaymentToCustomerSales(newEffect!.counterparty, diff);
+          } else if (diff < 0) {
+            await reversePaymentFromCustomerSales(oldEffect!.counterparty, Math.abs(diff));
+          }
+        } else {
+          if (oldSaleCredit > 0 && oldEffect) {
+            await reversePaymentFromCustomerSales(oldEffect.counterparty, oldSaleCredit);
+          }
+          if (newSaleCredit > 0 && newEffect) {
+            await applyPaymentToCustomerSales(newEffect.counterparty, newSaleCredit);
+          }
+        }
+      }
+
+      closeEditVoucherModal();
+      await refresh();
+      showToast(`"${fisNoTrimmed}" numaralı fiş başarıyla güncellendi.`);
+    } catch {
+      showToast("Fiş güncellenirken bir hata oluştu.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1793,12 +2239,13 @@ function HesaplarContent() {
                       <th className="px-4 py-3">Müşteri / Firma &amp; Açıklama</th>
                       <th className="px-4 py-3 whitespace-nowrap">Ödeme</th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">Tutar</th>
+                      <th className="px-4 py-3 text-right whitespace-nowrap">İşlem</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {kasaBankVouchers.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-400">
+                        <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
                           Henüz kasa veya banka hareketi kaydedilmemiş.
                         </td>
                       </tr>
@@ -1833,6 +2280,17 @@ function HesaplarContent() {
                             >
                               {income ? "+" : "-"}
                               {formatCurrencyTR(v.toplamTutar || v.tutar || 0)}
+                            </td>
+                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => openEditVoucherModal(v)}
+                                aria-label={`${v.fisNo} fişini düzenle`}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Düzenle
+                              </button>
                             </td>
                           </tr>
                         );
@@ -2176,6 +2634,15 @@ function HesaplarContent() {
                               )}
                               <button
                                 type="button"
+                                onClick={() => openEditVoucherModal(v)}
+                                aria-label={`${v.belgeNo || v.fisNo} kaydını düzenle`}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Düzenle
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleDeleteVoucher(v)}
                                 aria-label={`${v.belgeNo || v.fisNo} kaydını sil`}
                                 title="Sil"
@@ -2333,15 +2800,26 @@ function HesaplarContent() {
                             {formatCurrencyTR(v.toplamTutar || v.tutar || 0)}
                           </td>
                           <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteVoucher(v)}
-                              aria-label={`${v.fisNo} hareketini sil`}
-                              title="Sil"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openEditVoucherModal(v)}
+                                aria-label={`${v.fisNo} hareketini düzenle`}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Düzenle
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteVoucher(v)}
+                                aria-label={`${v.fisNo} hareketini sil`}
+                                title="Sil"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -3125,6 +3603,7 @@ function HesaplarContent() {
                         <th className="px-4 py-2.5">Ödeme</th>
                         <th className="px-4 py-2.5">Açıklama</th>
                         <th className="px-4 py-2.5 text-right">Tutar</th>
+                        <th className="px-4 py-2.5 text-right">İşlem</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -3157,6 +3636,17 @@ function HesaplarContent() {
                             >
                               {formatCurrencyTR(v.toplamTutar || v.tutar || 0)}
                             </td>
+                            <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => openEditVoucherModal(v)}
+                                aria-label={`${v.fisNo} fişini düzenle`}
+                                className="inline-flex h-7 items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 text-xs font-semibold text-teal-700 transition-colors hover:bg-teal-100"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Düzenle
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -3165,6 +3655,353 @@ function HesaplarContent() {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: FİŞ DÜZENLE (ORTALANMIŞ FORM) */}
+      {editingVoucher && editVoucherForm && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          onClick={closeEditVoucherModal}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-white to-slate-50 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white shadow-xs">
+                  <Pencil className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Fiş Düzenle — {editingVoucher.fisNo}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Fiş bilgilerini güncelleyin; cari hesap bakiyesi otomatik senkronize edilir.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditVoucherModal}
+                aria-label="Düzenleme formunu kapat"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateVoucher} className="space-y-4 overflow-y-auto p-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Fiş Türü
+                  </label>
+                  <select
+                    value={editVoucherForm.fisTuru}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      const lower = nextType.toLocaleLowerCase("tr-TR");
+                      setEditVoucherForm((prev) => {
+                        if (!prev) return prev;
+                        let nextTarget = prev.targetType;
+                        let nextPay = prev.odemeCinsi;
+                        if (nextType === "Tahsilat Fişi" || nextType === "Gelir Fişi") {
+                          nextTarget = "Müşteri";
+                        } else if (
+                          nextType === "Ödeme Fişi" ||
+                          nextType === "Gider Fişi" ||
+                          nextType === "Usta Hakedişi Ödemesi" ||
+                          isCiroVoucher(nextType)
+                        ) {
+                          nextTarget = "Firma";
+                        }
+                        if (isDebitVoucher(nextType)) {
+                          nextPay = "Cari Borçlandırma";
+                        } else if (
+                          lower.includes("alacaklandır") ||
+                          lower.includes("alacaklandir")
+                        ) {
+                          nextPay = "Cari Alacaklandırma";
+                        } else if (nextType === "Çek Girişi") {
+                          nextPay = "Çek";
+                        } else if (nextType === "Senet Girişi") {
+                          nextPay = "Senet";
+                        }
+                        return {
+                          ...prev,
+                          fisTuru: nextType,
+                          targetType: nextTarget,
+                          odemeCinsi: nextPay,
+                        };
+                      });
+                    }}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
+                  >
+                    {!EDITABLE_VOUCHER_TYPES.includes(
+                      editVoucherForm.fisTuru as (typeof EDITABLE_VOUCHER_TYPES)[number]
+                    ) && (
+                      <option value={editVoucherForm.fisTuru}>{editVoucherForm.fisTuru}</option>
+                    )}
+                    {EDITABLE_VOUCHER_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Fiş No
+                  </label>
+                  <input
+                    required
+                    value={editVoucherForm.fisNo}
+                    onChange={(e) =>
+                      setEditVoucherForm((prev) =>
+                        prev ? { ...prev, fisNo: e.target.value } : prev
+                      )
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-teal-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label className="text-sm font-medium text-slate-700">
+                    Cari Taraf ({editVoucherForm.targetType === "Müşteri" ? "Müşteri" : "Firma / Usta"})
+                  </label>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-semibold">
+                    {(["Müşteri", "Firma"] as const).map((tt) => (
+                      <button
+                        key={tt}
+                        type="button"
+                        onClick={() =>
+                          setEditVoucherForm((prev) =>
+                            prev ? { ...prev, targetType: tt } : prev
+                          )
+                        }
+                        className={`rounded-md px-2.5 py-1 transition-colors ${
+                          editVoucherForm.targetType === tt
+                            ? "bg-white text-teal-700 shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {tt === "Müşteri" ? "Müşteri" : "Firma / Usta"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <SearchableCombobox
+                  value={editVoucherForm.counterparty}
+                  onChange={(val) =>
+                    setEditVoucherForm((prev) => {
+                      if (!prev) return prev;
+                      const norm = val.trim().toLocaleLowerCase("tr-TR");
+                      const isKnownCustomer = customers.some(
+                        (c) => (c.fullName || "").trim().toLocaleLowerCase("tr-TR") === norm
+                      );
+                      const isKnownCompany = companies.some(
+                        (co) => (co.unvan || "").trim().toLocaleLowerCase("tr-TR") === norm
+                      );
+                      let nextTarget = prev.targetType;
+                      if (isKnownCustomer && !isKnownCompany) nextTarget = "Müşteri";
+                      else if (isKnownCompany && !isKnownCustomer) nextTarget = "Firma";
+                      return { ...prev, counterparty: val, targetType: nextTarget };
+                    })
+                  }
+                  options={allCounterpartyOptions}
+                  accent="teal"
+                  ariaLabel="Cari müşteri veya firma seç"
+                  placeholder="Müşteri, firma veya usta ara..."
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Ödeme Yöntemi
+                  </label>
+                  <select
+                    value={editVoucherForm.odemeCinsi}
+                    onChange={(e) =>
+                      setEditVoucherForm((prev) =>
+                        prev ? { ...prev, odemeCinsi: e.target.value } : prev
+                      )
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
+                  >
+                    {editVoucherForm.odemeCinsi &&
+                      !EDITABLE_PAYMENT_METHODS.includes(
+                        editVoucherForm.odemeCinsi as (typeof EDITABLE_PAYMENT_METHODS)[number]
+                      ) && (
+                        <option value={editVoucherForm.odemeCinsi}>
+                          {editVoucherForm.odemeCinsi}
+                        </option>
+                      )}
+                    {EDITABLE_PAYMENT_METHODS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Fiş Tarihi *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={editVoucherForm.fisTarihi}
+                    onChange={(e) =>
+                      setEditVoucherForm((prev) =>
+                        prev ? { ...prev, fisTarihi: e.target.value } : prev
+                      )
+                    }
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Tutar (₺) *
+                  </label>
+                  <MoneyInput
+                    required
+                    value={editVoucherForm.tutar}
+                    onValueChange={(formatted) =>
+                      setEditVoucherForm((prev) =>
+                        prev ? { ...prev, tutar: formatted } : prev
+                      )
+                    }
+                    placeholder="Örn: 25.000"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-base font-bold text-slate-900 outline-none focus:border-teal-500"
+                  />
+                  {editVoucherForm.tutar.trim() &&
+                    Number.isFinite(parseTurkishNumber(editVoucherForm.tutar)) &&
+                    parseTurkishNumber(editVoucherForm.tutar) > 0 && (
+                      <p className="mt-1 text-xs font-medium text-teal-700">
+                        Tutar: {formatCurrencyTR(parseTurkishNumber(editVoucherForm.tutar))}
+                      </p>
+                    )}
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                    Belge / Makbuz No
+                  </label>
+                  <input
+                    value={editVoucherForm.belgeNo}
+                    onChange={(e) =>
+                      setEditVoucherForm((prev) =>
+                        prev ? { ...prev, belgeNo: e.target.value } : prev
+                      )
+                    }
+                    placeholder="Opsiyonel belge veya makbuz no"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
+                  />
+                </div>
+              </div>
+
+              {(isInstrumentRecord({
+                ...editingVoucher,
+                fisTuru: editVoucherForm.fisTuru,
+                odemeCinsi: editVoucherForm.odemeCinsi,
+              }) ||
+                isCiroVoucher(editVoucherForm.fisTuru) ||
+                Boolean(
+                  editVoucherForm.vade || editVoucherForm.banka || editVoucherForm.senetSubesi
+                )) && (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Vade Tarihi
+                    </label>
+                    <input
+                      type="date"
+                      value={editVoucherForm.vade}
+                      onChange={(e) =>
+                        setEditVoucherForm((prev) =>
+                          prev ? { ...prev, vade: e.target.value } : prev
+                        )
+                      }
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Banka
+                    </label>
+                    <input
+                      value={editVoucherForm.banka}
+                      onChange={(e) =>
+                        setEditVoucherForm((prev) =>
+                          prev ? { ...prev, banka: e.target.value } : prev
+                        )
+                      }
+                      placeholder="Banka adı"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Şube
+                    </label>
+                    <input
+                      value={editVoucherForm.senetSubesi}
+                      onChange={(e) =>
+                        setEditVoucherForm((prev) =>
+                          prev ? { ...prev, senetSubesi: e.target.value } : prev
+                        )
+                      }
+                      placeholder="Şube"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                  Açıklama
+                </label>
+                <input
+                  value={editVoucherForm.aciklama}
+                  onChange={(e) =>
+                    setEditVoucherForm((prev) =>
+                      prev ? { ...prev, aciklama: e.target.value } : prev
+                    )
+                  }
+                  placeholder="Fiş açıklaması..."
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-teal-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={closeEditVoucherModal}
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Vazgeç
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="h-10 rounded-xl bg-teal-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-teal-700 disabled:opacity-60"
+                >
+                  {saving ? "Güncelleniyor..." : "Değişiklikleri Kaydet"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -103,6 +103,8 @@ export interface SalePaymentRow {
   belgeNo: string;
   aciklama: string;
   cins: string;
+  odendi?: boolean;
+  odemeTarihi?: string;
 }
 
 export interface Sale {

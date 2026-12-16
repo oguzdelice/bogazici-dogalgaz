@@ -429,6 +429,7 @@ function buildReport(
       for (const s of data.sales) {
         if ((s.totalAmount || 0) - (s.paidAmount || 0) <= 0) continue;
         for (const p of s.payments || []) {
+          if (p.odendi) continue;
           if (!/çek|cek|senet/i.test(p.cins || "")) continue;
           items.push({
             belgeNo: p.belgeNo || s.saleNo,

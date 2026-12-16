@@ -104,7 +104,7 @@ const DEFAULT_JOB_TYPES = [
   { code: "70", name: "Şofben + Montaj + Proje" },
 ];
 
-export const PAYMENT_METHODS = ["Peşin", "Senet"] as const;
+export const PAYMENT_METHODS = ["Senet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 type DrawerTab =
@@ -115,10 +115,8 @@ type DrawerTab =
   | "fatura";
 
 export function normalizePaymentMethod(val?: string | null): PaymentMethod {
-  if (!val) return "Peşin";
-  const lower = val.trim().toLowerCase();
-  if (lower === "senet" || lower === "vadeli") return "Senet";
-  return "Peşin";
+  void val;
+  return "Senet";
 }
 
 /**
@@ -182,7 +180,31 @@ export function formatDateTR(val?: string | null): string {
 }
 
 function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const yyyy = String(now.getFullYear());
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function addMonthsISO(startIso: string, addMonths: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((startIso || "").trim());
+  const baseYear = match ? Number(match[1]) : new Date().getFullYear();
+  const baseMonth = match ? Number(match[2]) - 1 : new Date().getMonth();
+  const baseDay = match ? Number(match[3]) : new Date().getDate();
+
+  const targetMonthTotal = baseMonth + addMonths;
+  const targetYear = baseYear + Math.floor(targetMonthTotal / 12);
+  const targetMonth = ((targetMonthTotal % 12) + 12) % 12;
+  const daysInTargetMonth = new Date(
+    Date.UTC(targetYear, targetMonth + 1, 0)
+  ).getUTCDate();
+  const clampedDay = Math.min(baseDay, daysInTargetMonth);
+
+  const yyyy = String(targetYear);
+  const mm = String(targetMonth + 1).padStart(2, "0");
+  const dd = String(clampedDay).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 function nextSaleNo(saleNos: string[]): string {
@@ -431,46 +453,30 @@ export function SaleDetailDrawer({
     aboneNo: "",
   });
 
-  // Payment & Amount states (TR dot-safe string inputs + exact numeric values)
+  // Payment & Amount states (Senet-only workflow, TR dot-safe string inputs + exact numeric values)
   const initialTotal = sale?.totalAmount || 0;
   const initialPaid = sale?.paidAmount || 0;
-  const initialMethod = normalizePaymentMethod(
-    sale?.odemeSekli || sale?.kabulOdemeSekli
-  );
+  const paymentMethod: PaymentMethod = "Senet";
 
   const [totalAmount, setTotalAmount] = useState<number>(initialTotal);
   const [totalAmountStr, setTotalAmountStr] = useState<string>(() =>
     formatAmountInput(initialTotal)
   );
-  const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethod>(initialMethod);
   const [paidAmount, setPaidAmount] = useState<number>(initialPaid);
-  const [collectAmount, setCollectAmount] = useState<string>(() => {
-    const rem = Math.max(0, initialTotal - initialPaid);
-    return formatAmountInput(rem);
-  });
-  const [collectMethod, setCollectMethod] =
-    useState<PaymentMethod>(initialMethod);
-  const [collectNote, setCollectNote] = useState("");
-  const [collecting, setCollecting] = useState(false);
+  const [collectingRowId, setCollectingRowId] = useState<number | null>(null);
 
   const [payments, setPayments] = useState<SalePaymentRow[]>(() =>
-    (sale?.payments || []).map((p) => ({
-      ...p,
-      cins: normalizePaymentMethod(p.cins),
-    }))
+    (sale?.payments || [])
+      .filter((p) => (p.belgeNo || "").toUpperCase() !== "PEŞİNAT")
+      .map((p) => ({
+        ...p,
+        cins: "Senet",
+      }))
   );
-  const [pesinatTutar, setPesinatTutar] = useState<number>(
-    sale?.pesinat || sale?.paidAmount || 0
-  );
-  const [pesinatStr, setPesinatStr] = useState<string>(() =>
-    formatAmountInput(sale?.pesinat || sale?.paidAmount || 0)
-  );
-  const [ilkVade, setIlkVade] = useState(() =>
-    new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)
-  );
+  const [ilkVade, setIlkVade] = useState(() => todayISO());
+  const [vadeTipi, setVadeTipi] = useState<"aylik" | "serbest">("aylik");
   const [taksitSayisi, setTaksitSayisi] = useState<number>(
-    sale?.taksitSayisi || 6
+    sale?.taksitSayisi || 2
   );
 
   // TAB 2: Malzeme & Stok
@@ -698,11 +704,6 @@ export function SaleDetailDrawer({
   const handleTotalAmountInputChange = (formatted: string, amount: number) => {
     setTotalAmountStr(formatted);
     setTotalAmount(Math.max(0, amount));
-  };
-
-  const handlePesinatInputChange = (formatted: string, amount: number) => {
-    setPesinatStr(formatted);
-    setPesinatTutar(Math.max(0, amount));
   };
 
   const handleUstaHakedisInputChange = (formatted: string, amount: number) => {
@@ -1091,41 +1092,106 @@ export function SaleDetailDrawer({
       showToast("Önce anlaşma toplam tutarını veya malzemeleri girin.");
       return;
     }
-    const rows: SalePaymentRow[] = [];
+    const count = Math.max(1, Math.min(36, taksitSayisi || 1));
+    const perInst = Math.floor(baseTotal / count);
+    const startIso = ilkVade || todayISO();
     const nowId = Date.now();
-    if (pesinatTutar > 0) {
+    const rows: SalePaymentRow[] = [];
+
+    for (let i = 0; i < count; i++) {
+      const dueIso =
+        vadeTipi === "aylik" ? addMonthsISO(startIso, i) : startIso;
       rows.push({
-        id: nowId,
-        vade: todayISO(),
-        tutar: Math.round(pesinatTutar),
-        belgeNo: "PEŞİNAT",
-        aciklama: "Sözleşme peşinatı",
-        cins: "Peşin",
+        id: nowId + i + 1,
+        vade: dueIso,
+        tutar:
+          i === count - 1
+            ? Math.max(0, Math.round(baseTotal - perInst * (count - 1)))
+            : perInst,
+        belgeNo: `SNT-${i + 1}`,
+        aciklama: `${i + 1}. Taksit`,
+        cins: "Senet",
+        odendi: false,
       });
     }
-    const rem = Math.max(0, baseTotal - pesinatTutar);
-    const count = Math.max(1, Math.min(36, taksitSayisi || 1));
-    if (rem > 0) {
-      const perInst = Math.round(rem / count);
-      const startDt = new Date(ilkVade || Date.now());
-      for (let i = 0; i < count; i++) {
-        const d = new Date(startDt);
-        d.setMonth(d.getMonth() + i);
-        rows.push({
-          id: nowId + i + 1,
-          vade: d.toISOString().slice(0, 10),
-          tutar:
-            i === count - 1
-              ? Math.max(0, rem - perInst * (count - 1))
-              : perInst,
-          belgeNo: `SNT-${i + 1}`,
-          aciklama: `${i + 1}. Taksit`,
-          cins: "Senet",
-        });
-      }
-    }
+
+    setTaksitSayisi(count);
     setPayments(rows);
-    showToast(`${rows.length} satırlık taksit planı oluşturuldu.`);
+    showToast(`${rows.length} taksitlik senet planı oluşturuldu.`);
+  };
+
+  const addManualInstallmentRow = () => {
+    const nextIdx = payments.length + 1;
+    const lastDate = payments[payments.length - 1]?.vade || ilkVade || todayISO();
+    const nextDue =
+      payments.length > 0 ? addMonthsISO(lastDate, 1) : lastDate;
+    const diff = Math.max(0, Math.round(effectiveTotalAmount - payPlanTotal));
+    setPayments((prev) => [
+      ...prev,
+      {
+        id: Date.now() + nextIdx,
+        vade: nextDue,
+        tutar: diff,
+        belgeNo: `SNT-${nextIdx}`,
+        aciklama: `${nextIdx}. Taksit`,
+        cins: "Senet",
+        odendi: false,
+      },
+    ]);
+    setTaksitSayisi(nextIdx);
+  };
+
+  const handleInstallmentAmountChange = (idx: number, rawAmount: number) => {
+    const val = Math.max(0, Math.round(rawAmount));
+    setPayments((prev) => {
+      const next = prev.map((row, i) =>
+        i === idx ? { ...row, tutar: val } : row
+      );
+      // Düzenlenen satırdan sonra henüz ödenmemiş bir son taksit varsa kalan tutarı otomatik ona yansıt (örn. 50.000 -> 20.000 / 30.000)
+      if (effectiveTotalAmount > 0) {
+        let lastUnpaidAfter = -1;
+        for (let j = next.length - 1; j > idx; j--) {
+          if (!next[j].odendi) {
+            lastUnpaidAfter = j;
+            break;
+          }
+        }
+        if (lastUnpaidAfter > idx) {
+          const sumOthers = next.reduce(
+            (sum, r, i) => (i === lastUnpaidAfter ? sum : sum + (r.tutar || 0)),
+            0
+          );
+          next[lastUnpaidAfter] = {
+            ...next[lastUnpaidAfter],
+            tutar: Math.max(0, Math.round(effectiveTotalAmount - sumOthers)),
+          };
+        }
+      }
+      return next;
+    });
+  };
+
+  const balanceDifferenceToLastInstallment = () => {
+    if (effectiveTotalAmount <= 0 || payments.length === 0) return;
+    setPayments((prev) => {
+      let targetIdx = -1;
+      for (let j = prev.length - 1; j >= 0; j--) {
+        if (!prev[j].odendi) {
+          targetIdx = j;
+          break;
+        }
+      }
+      if (targetIdx === -1) return prev;
+      const sumOthers = prev.reduce(
+        (sum, r, i) => (i === targetIdx ? sum : sum + (r.tutar || 0)),
+        0
+      );
+      return prev.map((r, i) =>
+        i === targetIdx
+          ? { ...r, tutar: Math.max(0, Math.round(effectiveTotalAmount - sumOthers)) }
+          : r
+      );
+    });
   };
 
   // Persist Sale (POST for new, PATCH for existing) — returns saved Sale or null on error
@@ -1196,9 +1262,8 @@ export function SaleDetailDrawer({
       deviceSerialNo: firstSerial,
       stageCode: stDef.stageKey,
       stageName: resolvedStageName,
-      odemeSekli: paymentMethod,
-      kabulOdemeSekli:
-        paymentMethod === "Senet" ? ("Vadeli" as const) : ("Peşin" as const),
+      odemeSekli: "Senet",
+      kabulOdemeSekli: "Vadeli" as const,
       faturaNo: faturaNo.trim(),
       faturaTarihi,
       fiiliSevkTarihi,
@@ -1206,12 +1271,12 @@ export function SaleDetailDrawer({
       materials,
       payments: payments.map((p) => ({
         ...p,
-        cins: normalizePaymentMethod(p.cins),
+        cins: "Senet",
       })),
       totalAmount: finalTotal,
       paidAmount: finalPaid,
-      pesinat: pesinatTutar,
-      taksitSayisi,
+      pesinat: 0,
+      taksitSayisi: payments.length > 0 ? payments.length : taksitSayisi,
       malMaliyeti,
       dahiliGider: ustaHakedis,
       hariciGider: ekGider,
@@ -1321,61 +1386,63 @@ export function SaleDetailDrawer({
     }
   };
 
-  // Instant Collection ("Anında Tahsilat Al") — BUG-FREE: parses Turkish dots & always persists current totalAmount!
-  const handleQuickCollect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amount = parseAmount(collectAmount);
+  // Taksit / Senet satırından doğrudan tahsilat alma (ör. 1. taksiti bugünden tahsil etme)
+  const handleCollectInstallment = async (idx: number) => {
+    const row = payments[idx];
+    if (!row || row.odendi) return;
+    const amount = Math.round(row.tutar || 0);
     if (!Number.isFinite(amount) || amount <= 0) {
-      showToast("Geçerli bir tahsilat tutarı girin.");
+      showToast("Tahsil edilecek taksit tutarı 0'dan büyük olmalıdır.");
       return;
     }
 
     const resolvedTotal = Math.max(
       parseAmount(totalAmountStr),
       totalAmount,
-      matGrand
+      matGrand,
+      payPlanTotal
     );
 
-    setCollecting(true);
+    setCollectingRowId(row.id);
     try {
-      // Ensure sale exists first (with current totalAmount!)
       let targetSale = activeSale;
       if (!targetSale) {
         targetSale = await persistSale();
         if (!targetSale) {
-          setCollecting(false);
+          setCollectingRowId(null);
           return;
         }
       }
 
       const targetCustomerName =
         selectedCustomer?.fullName || targetSale.customerName || "Müşteri";
+      const customerAccount = accounts.find(
+        (a) =>
+          (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
+          targetCustomerName.trim().toLocaleLowerCase("tr-TR")
+      );
 
-      const isSenet = collectMethod === "Senet";
-      const borcluKod = isSenet ? "121.01" : "100.01";
-      const borcluAd = isSenet ? "Alacak Senetleri" : "Merkez Kasa TL";
-
-      // 1. Create account voucher
+      const today = todayISO();
       const vRes = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fisTuru: "Tahsilat Fişi",
           fisNo: `THS-${Date.now().toString().slice(-6)}`,
-          fisTarihi: todayISO(),
-          borcluHesapKodu: borcluKod,
-          borcluHesapAdi: borcluAd,
-          alacakliHesapKodu: "120.01",
-          alacakliHesapAdi: "Müşteri Alacakları",
+          fisTarihi: today,
+          belgeNo: row.belgeNo || `SNT-${idx + 1}`,
+          vade: row.vade || today,
+          borcluHesapKodu: "100.01",
+          borcluHesapAdi: "Merkez TL Kasası",
+          alacakliHesapKodu: customerAccount?.code || "120.01",
+          alacakliHesapAdi: targetCustomerName,
           musteriAdi: targetCustomerName,
           satisNo: targetSale.saleNo,
-          odemeCinsi: collectMethod,
+          odemeCinsi: "Senet",
           tutar: amount,
           kdvTutari: 0,
           toplamTutar: amount,
-          aciklama:
-            collectNote.trim() ||
-            `${targetSale.saleNo} — ${collectMethod} tahsilatı`,
+          aciklama: `${targetSale.saleNo} — ${row.aciklama || `${idx + 1}. Taksit`} (${row.belgeNo || `SNT-${idx + 1}`}) senet tahsilatı`,
           createdAt: new Date().toISOString(),
         }),
       });
@@ -1384,9 +1451,14 @@ export function SaleDetailDrawer({
         throw new Error(err.error || "Tahsilat fişi oluşturulamadı.");
       }
 
-      // 2. Immediately update BOTH totalAmount AND paidAmount on the sale so kalan bakiye is ALWAYS accurate
+      const nextPayments = payments.map((p, i) =>
+        i === idx
+          ? { ...p, cins: "Senet", odendi: true, odemeTarihi: today }
+          : { ...p, cins: "Senet" }
+      );
       const nextPaid = paidAmount + amount;
       const finalTotal = resolvedTotal > 0 ? resolvedTotal : targetSale.totalAmount;
+
       const sRes = await fetch("/api/gaspro/sales", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -1394,44 +1466,47 @@ export function SaleDetailDrawer({
           id: targetSale.id,
           totalAmount: finalTotal,
           paidAmount: nextPaid,
-          odemeSekli: paymentMethod,
-          kabulOdemeSekli: paymentMethod === "Senet" ? "Vadeli" : "Peşin",
-          pesinat: pesinatTutar > 0 ? pesinatTutar : amount,
+          payments: nextPayments,
+          taksitSayisi: nextPayments.length,
+          odemeSekli: "Senet",
+          kabulOdemeSekli: "Vadeli",
+          pesinat: 0,
         }),
       });
       if (!sRes.ok) {
         const err = await sRes.json().catch(() => ({}));
-        throw new Error(err.error || "Satış ödenen tutarı güncellenemedi.");
+        throw new Error(err.error || "Satış taksit tahsilatı güncellenemedi.");
       }
 
       setTotalAmount(finalTotal);
       setTotalAmountStr(formatAmountInput(finalTotal));
       setPaidAmount(nextPaid);
+      setPayments(nextPayments);
       setActiveSale((prev) =>
         prev
           ? {
               ...prev,
               totalAmount: finalTotal,
               paidAmount: nextPaid,
-              odemeSekli: paymentMethod,
+              payments: nextPayments,
+              odemeSekli: "Senet",
+              kabulOdemeSekli: "Vadeli",
             }
           : prev
       );
       const nextRemaining = Math.max(0, finalTotal - nextPaid);
-      setCollectAmount(formatAmountInput(nextRemaining));
-      setCollectNote("");
       await refresh();
       showToast(
-        `${amount.toLocaleString("tr-TR")} ₺ tahsilat alındı (${collectMethod}). Kalan: ${nextRemaining.toLocaleString("tr-TR")} ₺`
+        `${row.aciklama || `${idx + 1}. Taksit`} (${amount.toLocaleString("tr-TR")} ₺) tahsil edildi. Kalan: ${nextRemaining.toLocaleString("tr-TR")} ₺`
       );
     } catch (error) {
       showToast(
         error instanceof Error
           ? error.message
-          : "Tahsilat kaydedilirken hata oluştu."
+          : "Taksit tahsilatı kaydedilirken hata oluştu."
       );
     } finally {
-      setCollecting(false);
+      setCollectingRowId(null);
     }
   };
 
@@ -1782,11 +1857,11 @@ export function SaleDetailDrawer({
       aria-modal="true"
       aria-labelledby="sale-detail-drawer-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/45 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-6 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-full w-full max-w-4xl flex-col bg-slate-50 shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-slate-900/10"
       >
         {/* Sticky Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-900/20 bg-gradient-to-r from-[#16325c] to-[#1d4ed8] px-5 py-4 text-white sm:px-6">
@@ -2186,29 +2261,34 @@ export function SaleDetailDrawer({
                 </div>
               </div>
 
-              {/* MÜŞTERİYİ BORÇLANDIR & ÖDEME YÖNTEMİ (PEŞİN / SENET) */}
+              {/* MÜŞTERİYİ BORÇLANDIR & SENETLİ SATIŞ */}
               <div className="rounded-2xl border border-blue-200/80 border-t-4 border-t-blue-600 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-[#0f294a]">
-                      Müşteriyi Borçlandır &amp; Ödeme Yöntemi
+                      Müşteriyi Borçlandır &amp; Senetli Satış Tutarı
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Anlaşma toplam tutarını (örn. 48.000) ve ödeme şeklini
-                      (Peşin veya Senet) belirleyin; tahsilat alındıkça kalan
-                      bakiye anında güncellenir.
+                      Anlaşma toplam tutarını (örn. 50.000) girin ve aşağıdan
+                      senet / taksit planını oluşturun; taksitler tahsil
+                      edildikçe kalan bakiye anında güncellenir.
                     </p>
                   </div>
-                  {hasDebitVoucher && (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Cariye borçlandırıldı
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
+                      Senetli / Vadeli Satış
                     </span>
-                  )}
+                    {hasDebitVoucher && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Cariye borçlandırıldı
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 items-end">
+                  <div className="sm:col-span-7">
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Anlaşma Toplam Tutarı (₺)
                     </label>
@@ -2217,36 +2297,17 @@ export function SaleDetailDrawer({
                       onValueChange={(formatted, amount) =>
                         handleTotalAmountInputChange(formatted, amount)
                       }
-                      placeholder="Örn: 48.000"
+                      placeholder="Örn: 50.000"
                       className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-right text-base font-bold text-[#0f294a] focus:border-blue-500 focus:outline-none"
                     />
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-5">
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Ödeme Yöntemi (Sadece Peşin / Senet)
+                      Satış Şekli
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {PAYMENT_METHODS.map((method) => {
-                        const active = paymentMethod === method;
-                        return (
-                          <button
-                            key={method}
-                            type="button"
-                            onClick={() => {
-                              setPaymentMethod(method);
-                              setCollectMethod(method);
-                            }}
-                            className={`h-11 rounded-xl border text-sm font-bold transition ${
-                              active
-                                ? "border-blue-600 bg-blue-600 text-white shadow-xs"
-                                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                            }`}
-                          >
-                            {method}
-                          </button>
-                        );
-                      })}
+                    <div className="flex h-11 items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-4 text-sm font-bold text-white shadow-xs">
+                      Senetle Vadeli Satış
                     </div>
                   </div>
                 </div>
@@ -2321,97 +2382,282 @@ export function SaleDetailDrawer({
                 </div>
               </div>
 
-              {/* Peşinat / Anında Tahsilat Al Form */}
-              <form
-                onSubmit={handleQuickCollect}
-                className="rounded-2xl border border-emerald-200 border-t-4 border-t-emerald-500 bg-white p-5 shadow-xs space-y-4"
-              >
+              {/* Installment Plan (Senet / Taksit Planı — Peşinatsız, Esnek Tutarlı ve Doğrudan Tahsilatlı) */}
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-[#0f294a]">
-                      Peşinat / Anında Tahsilat Al
+                      Taksit &amp; Senet Planı
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Tahsilat fişi otomatik kesilir; alınan tutar anlaşma
-                      toplamından düşülerek kalan bakiye anında güncellenir.
+                      İlk vade tarihi bugünden başlayabilir; plan oluşturduktan
+                      sonra vade tarihlerini ve taksit tutarlarını (örn. 20.000
+                      / 30.000) elle değiştirebilir ve ilk taksiti hemen tahsil
+                      edebilirsiniz.
                     </p>
                   </div>
-                  {remainingAmount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollectAmount(formatAmountInput(remainingAmount))
-                      }
-                      className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
-                    >
-                      Kalanın Tamamını Yaz (
-                      {remainingAmount.toLocaleString("tr-TR")} ₺)
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={addManualInstallmentRow}
+                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Manuel Satır Ekle
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
-                  <div className="sm:col-span-3">
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Tahsilat Tutarı (₺)
-                    </label>
-                    <MoneyInput
-                      required
-                      value={collectAmount}
-                      onValueChange={(formatted) => setCollectAmount(formatted)}
-                      placeholder="Örn: 8.000"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-bold focus:border-emerald-500 focus:outline-none"
+                <div className="grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-12 items-end">
+                  <div className="sm:col-span-4">
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="block text-xs font-semibold text-slate-600">
+                        İlk Vade Tarihi
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setIlkVade(todayISO())}
+                        className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        Bugün Yap
+                      </button>
+                    </div>
+                    <input
+                      type="date"
+                      value={ilkVade}
+                      onChange={(e) => setIlkVade(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
                     />
                   </div>
                   <div className="sm:col-span-3">
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Ödeme Yöntemi
+                      Vade Şekli
                     </label>
                     <select
-                      aria-label="Tahsilat ödeme yöntemi"
-                      value={collectMethod}
+                      aria-label="Vade planlama şekli"
+                      value={vadeTipi}
                       onChange={(e) =>
-                        setCollectMethod(
-                          normalizePaymentMethod(e.target.value)
+                        setVadeTipi(
+                          e.target.value === "serbest" ? "serbest" : "aylik"
                         )
                       }
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold focus:border-emerald-500 focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium"
                     >
-                      {PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
+                      <option value="aylik">Aylık Taksit</option>
+                      <option value="serbest">Serbest Tarihli</option>
                     </select>
                   </div>
-                  <div className="sm:col-span-4">
+                  <div className="sm:col-span-2">
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Açıklama
+                      Taksit Sayısı
                     </label>
                     <input
-                      value={collectNote}
-                      onChange={(e) => setCollectNote(e.target.value)}
-                      placeholder="Örn: Peşinat / 1. taksit"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
+                      type="number"
+                      min={1}
+                      max={36}
+                      value={taksitSayisi}
+                      onChange={(e) =>
+                        setTaksitSayisi(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-[#0f294a]"
                     />
                   </div>
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-3">
                     <button
-                      type="submit"
-                      disabled={collecting}
-                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+                      type="button"
+                      onClick={generateInstallments}
+                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0f294a] px-3.5 text-sm font-semibold text-white transition hover:bg-slate-800"
                     >
-                      <Banknote className="h-4 w-4" />
-                      {collecting ? "İşleniyor..." : "Tahsilat Al"}
+                      <Calculator className="h-4 w-4" /> Plan Oluştur
                     </button>
                   </div>
                 </div>
 
-                {/* Recent Collections & Debit Vouchers for this Sale */}
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2.5">Vade Tarihi</th>
+                        <th className="px-3 py-2.5">Senet / Belge No</th>
+                        <th className="px-3 py-2.5">Açıklama</th>
+                        <th className="px-3 py-2.5 text-right">Tutar (₺)</th>
+                        <th className="px-3 py-2.5 text-center">Tahsilat</th>
+                        <th className="px-3 py-2.5 text-center">Sil</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {payments.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-4 py-7 text-center text-sm text-slate-400"
+                          >
+                            Henüz senet / taksit planı yok. Yukarıdan taksit
+                            sayısını girip <strong>Plan Oluştur</strong>{" "}
+                            butonuna tıklayın.
+                          </td>
+                        </tr>
+                      ) : (
+                        payments.map((p, idx) => {
+                          const isPaid = Boolean(p.odendi);
+                          const isBusy = collectingRowId === p.id;
+                          return (
+                            <tr
+                              key={p.id}
+                              className={
+                                isPaid ? "bg-emerald-50/40" : "hover:bg-slate-50/60"
+                              }
+                            >
+                              <td className="px-3 py-2">
+                                <input
+                                  type="date"
+                                  disabled={isPaid}
+                                  aria-label={`${p.belgeNo || idx + 1} vade`}
+                                  value={p.vade}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPayments((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, vade: val } : row
+                                      )
+                                    );
+                                  }}
+                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
+                                />
+                              </td>
+                              <td className="px-3 py-2">
+                                <input
+                                  disabled={isPaid}
+                                  aria-label="Belge no"
+                                  value={p.belgeNo}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPayments((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx
+                                          ? { ...row, belgeNo: val }
+                                          : row
+                                      )
+                                    );
+                                  }}
+                                  className="h-8 w-24 rounded-lg border border-slate-200 bg-white px-2 font-mono text-xs disabled:bg-slate-100"
+                                />
+                              </td>
+                              <td className="px-3 py-2">
+                                <input
+                                  disabled={isPaid}
+                                  aria-label="Açıklama"
+                                  value={p.aciklama}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPayments((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx
+                                          ? { ...row, aciklama: val }
+                                          : row
+                                      )
+                                    );
+                                  }}
+                                  className="h-8 w-full min-w-[110px] rounded-lg border border-slate-200 bg-white px-2 text-xs disabled:bg-slate-100"
+                                />
+                              </td>
+                              <td className="px-3 py-2 text-right">
+                                <MoneyInput
+                                  disabled={isPaid}
+                                  aria-label="Taksit tutarı"
+                                  value={p.tutar}
+                                  onValueChange={(_formatted, amount) =>
+                                    handleInstallmentAmountChange(idx, amount)
+                                  }
+                                  className="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2 text-right text-xs font-bold text-[#0f294a] disabled:bg-slate-100"
+                                />
+                              </td>
+                              <td className="px-3 py-2 text-center whitespace-nowrap">
+                                {isPaid ? (
+                                  <span
+                                    title={
+                                      p.odemeTarihi
+                                        ? `Tahsil tarihi: ${formatDateTR(p.odemeTarihi)}`
+                                        : "Tahsil edildi"
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                    Tahsil Edildi
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || p.tutar <= 0}
+                                    onClick={() => handleCollectInstallment(idx)}
+                                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-50"
+                                  >
+                                    <Banknote className="h-3.5 w-3.5" />
+                                    {isBusy ? "İşleniyor..." : "Tahsil Et"}
+                                  </button>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <button
+                                  type="button"
+                                  disabled={isPaid}
+                                  aria-label={`${p.belgeNo || "Taksit"} satırını sil`}
+                                  onClick={() =>
+                                    confirmDelete(
+                                      "Bu taksit satırını silmek istiyor musunuz?",
+                                      () =>
+                                        setPayments((prev) =>
+                                          prev.filter((x) => x.id !== p.id)
+                                        )
+                                    )
+                                  }
+                                  className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50 disabled:opacity-30"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {payments.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-2.5 text-sm">
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
+                      {effectiveTotalAmount > 0 &&
+                        Math.round(payPlanTotal) !==
+                          Math.round(effectiveTotalAmount) && (
+                          <>
+                            <span className="font-semibold text-amber-700">
+                              Anlaşma tutarı ile fark:{" "}
+                              {Math.round(
+                                effectiveTotalAmount - payPlanTotal
+                              ).toLocaleString("tr-TR")}{" "}
+                              ₺
+                            </span>
+                            <button
+                              type="button"
+                              onClick={balanceDifferenceToLastInstallment}
+                              className="rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                            >
+                              Farkı Son Taksite Yansıt
+                            </button>
+                          </>
+                        )}
+                    </div>
+                    <div className="font-bold text-[#0f294a]">
+                      Toplam Senet Planı ({payments.length} Taksit):{" "}
+                      {Math.round(payPlanTotal).toLocaleString("tr-TR")} ₺
+                    </div>
+                  </div>
+                )}
+
+                {/* Cari & Tahsilat Fişleri Özeti */}
                 {saleVouchers.length > 0 && (
                   <div className="border-t border-slate-100 pt-3">
                     <div className="mb-2 text-xs font-semibold text-slate-500">
-                      Bu İş İçin Cari &amp; Tahsilat Fişleri ({saleVouchers.length})
+                      Bu İş İçin Kesilen Cari &amp; Senet Tahsilat Fişleri (
+                      {saleVouchers.length})
                     </div>
                     <div className="space-y-1.5">
                       {saleVouchers.slice(0, 8).map((v) => {
@@ -2437,7 +2683,7 @@ export function SaleDetailDrawer({
                                 {v.fisTuru}
                               </span>
                               <span className="font-semibold text-slate-800">
-                                {normalizePaymentMethod(v.odemeCinsi)}
+                                Senet
                               </span>
                               <span className="text-slate-500">
                                 {v.aciklama || v.fisNo}
@@ -2455,201 +2701,6 @@ export function SaleDetailDrawer({
                         );
                       })}
                     </div>
-                  </div>
-                )}
-              </form>
-
-              {/* Installment Plan (Senet / Taksit Planı) */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-                <h3 className="text-sm font-bold text-[#0f294a]">
-                  Taksit &amp; Senet Planı
-                </h3>
-
-                <div className="grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-4 items-end">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Peşinat (₺)
-                    </label>
-                    <MoneyInput
-                      value={pesinatStr}
-                      onValueChange={(formatted, amount) =>
-                        handlePesinatInputChange(formatted, amount)
-                      }
-                      placeholder="Örn: 8.000"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      İlk Vade Tarihi
-                    </label>
-                    <input
-                      type="date"
-                      value={ilkVade}
-                      onChange={(e) => setIlkVade(e.target.value)}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Taksit Sayısı
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={36}
-                      value={taksitSayisi}
-                      onChange={(e) => setTaksitSayisi(Number(e.target.value))}
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={generateInstallments}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#0f294a] px-3.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-                  >
-                    <Calculator className="h-4 w-4" /> Plan Oluştur
-                  </button>
-                </div>
-
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2.5">Vade</th>
-                        <th className="px-3 py-2.5">Ödeme Yöntemi</th>
-                        <th className="px-3 py-2.5">Belge No</th>
-                        <th className="px-3 py-2.5">Açıklama</th>
-                        <th className="px-3 py-2.5 text-right">Tutar (₺)</th>
-                        <th className="px-3 py-2.5 text-center">Sil</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {payments.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={6}
-                            className="px-4 py-7 text-center text-sm text-slate-400"
-                          >
-                            Henüz taksit planı yok. Yukarıdan otomatik senet /
-                            taksit planı oluşturabilirsiniz.
-                          </td>
-                        </tr>
-                      ) : (
-                        payments.map((p, idx) => (
-                          <tr key={p.id}>
-                            <td className="px-3 py-2">
-                              <input
-                                type="date"
-                                aria-label={`${p.belgeNo || idx + 1} vade`}
-                                value={p.vade}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setPayments((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, vade: val } : row
-                                    )
-                                  );
-                                }}
-                                className="h-8 rounded-lg border border-slate-200 px-2 text-xs"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <select
-                                aria-label={`${p.belgeNo || idx + 1} ödeme yöntemi`}
-                                value={normalizePaymentMethod(p.cins)}
-                                onChange={(e) => {
-                                  const val = normalizePaymentMethod(
-                                    e.target.value
-                                  );
-                                  setPayments((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, cins: val } : row
-                                    )
-                                  );
-                                }}
-                                className="h-8 rounded-lg border border-slate-200 px-2 text-xs font-semibold"
-                              >
-                                <option value="Peşin">Peşin</option>
-                                <option value="Senet">Senet</option>
-                              </select>
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                aria-label="Belge no"
-                                value={p.belgeNo}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setPayments((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, belgeNo: val } : row
-                                    )
-                                  );
-                                }}
-                                className="h-8 w-24 rounded-lg border border-slate-200 px-2 text-xs"
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <input
-                                aria-label="Açıklama"
-                                value={p.aciklama}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setPayments((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx
-                                        ? { ...row, aciklama: val }
-                                        : row
-                                    )
-                                  );
-                                }}
-                                className="h-8 w-full rounded-lg border border-slate-200 px-2 text-xs"
-                              />
-                            </td>
-                            <td className="px-3 py-2 text-right">
-                              <MoneyInput
-                                aria-label="Taksit tutarı"
-                                value={p.tutar}
-                                onValueChange={(_formatted, amount) => {
-                                  const val = Math.max(0, amount);
-                                  setPayments((prev) =>
-                                    prev.map((row, i) =>
-                                      i === idx ? { ...row, tutar: val } : row
-                                    )
-                                  );
-                                }}
-                                className="h-8 w-24 rounded-lg border border-slate-200 px-2 text-right text-xs font-bold"
-                              />
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <button
-                                type="button"
-                                aria-label={`${p.belgeNo || "Taksit"} satırını sil`}
-                                onClick={() =>
-                                  confirmDelete(
-                                    "Bu taksit satırını silmek istiyor musunuz?",
-                                    () =>
-                                      setPayments((prev) =>
-                                        prev.filter((x) => x.id !== p.id)
-                                      )
-                                  )
-                                }
-                                className="rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-50"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {payments.length > 0 && (
-                  <div className="flex justify-end rounded-xl bg-slate-50 px-4 py-2.5 text-sm font-bold text-[#0f294a]">
-                    Toplam Taksit Planı:{" "}
-                    {Math.round(payPlanTotal).toLocaleString("tr-TR")} ₺
                   </div>
                 )}
               </div>

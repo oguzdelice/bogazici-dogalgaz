@@ -522,7 +522,7 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
 
       for (const s of data.sales) {
         if (s.totalAmount - s.paidAmount <= 0) continue;
-        const notePayments = (s.payments || []).filter((p) => /çek|cek|senet/i.test(p.cins));
+        const notePayments = (s.payments || []).filter((p) => !p.odendi && /çek|cek|senet/i.test(p.cins));
         if (notePayments.length > 0) {
           for (const p of notePayments) {
             if (!inDateRange(p.vade || s.saleDate)) continue;
