@@ -45,7 +45,6 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
     children: [
       { id: "musteri-kartlari", label: "Müşteri Kartları", href: "/musteriler" },
       { id: "musteri-yeni", label: "Yeni Müşteri", href: "/musteriler?yeni=1" },
-      { id: "musteri-rapor", label: "Müşteri Raporu", href: "/raporlar?tur=musteri" },
     ],
   },
   {
@@ -118,6 +117,7 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
       { id: "rapor-ceksenet", label: "Ödenmeyen Çek/Senet Vadeleri", href: "/raporlar?tur=ceksenet" },
       { id: "rapor-acik", label: "Açık Hesaplar", href: "/raporlar?tur=musteri-acik" },
       { id: "rapor-usta-plan", label: "Usta İş Planı", href: "/raporlar?tur=usta-plan" },
+      { id: "rapor-musteri", label: "Müşteri Raporu", href: "/raporlar?tur=musteri" },
     ],
   },
   {
