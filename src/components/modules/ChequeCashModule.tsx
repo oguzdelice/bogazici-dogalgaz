@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { CheckCircle2, Landmark, Receipt, Save } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 
 function formatDateTR(val?: string | null): string {
@@ -141,44 +140,38 @@ export function ChequeCashModule({ slug, title }: { slug: string; title: string 
   if (slug === "gunluk-kasa-kapatma") {
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-                <Landmark className="h-5 w-5" />
-              </span>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900">Günlük Kasa Kapatma</h1>
-                <p className="text-xs text-slate-500">Kasa hesaplarının gün sonu mutabakatı ve kilitleme işlemi</p>
-              </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">Günlük Kasa Kapatma</h1>
+              <p className="text-xs text-slate-500">Kasa hesaplarının gün sonu mutabakatı ve kilitleme işlemi</p>
             </div>
             <button
               type="button"
               disabled={busy}
               onClick={closeKasaDay}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex items-center rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
-              <CheckCircle2 className="h-4 w-4" />{" "}
               {busy ? "Kaydediliyor..." : isSelectedDateClosed ? "Kapanışı Güncelle" : "Günü Kapat"}
             </button>
           </div>
 
           {isSelectedDateClosed && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
               {formatDateTR(tarih)} tarihli kasa kapanışı kalıcı olarak kaydedildi.
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4">
               <div className="text-xs text-slate-500">Kasa Hesabı Adedi</div>
               <div className="text-xl font-bold text-slate-900">{kasaAccounts.length}</div>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4">
               <div className="text-xs text-slate-500">Net Kasa Bakiyesi</div>
               <div className="text-xl font-bold text-emerald-700">{Math.round(kasaNet).toLocaleString("tr-TR")} ₺</div>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4">
               <label htmlFor="kasa-close-date" className="block text-xs text-slate-500">
                 Kapanış Tarihi
               </label>
@@ -187,13 +180,13 @@ export function ChequeCashModule({ slug, title }: { slug: string; title: string 
                 type="date"
                 value={tarih}
                 onChange={(e) => setTarih(e.target.value)}
-                className="mt-1 h-8 rounded-lg border border-slate-200 bg-white px-2 text-sm"
+                className="mt-1 h-8 rounded-md border border-slate-300 bg-white px-2 text-sm"
               />
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
@@ -232,15 +225,10 @@ export function ChequeCashModule({ slug, title }: { slug: string; title: string 
   // 3. ÇEK/SENET (Bordro, Liste, Ciro, İade, Takip) & ÖDENDİ MAKBUZU
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-            <Receipt className="h-5 w-5" />
-          </span>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-            <p className="text-xs text-slate-500">Boğaziçi Doğalgaz çek, senet ve makbuz işlem formu</p>
-          </div>
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
+        <div>
+          <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+          <p className="text-xs text-slate-500">Boğaziçi Doğalgaz çek, senet ve makbuz işlem formu</p>
         </div>
 
         <form onSubmit={saveDocument} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -283,16 +271,16 @@ export function ChequeCashModule({ slug, title }: { slug: string; title: string 
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
             >
-              <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Kaydet"}
+              {busy ? "Kaydediliyor..." : "Kaydet"}
             </button>
           </div>
         </form>
       </div>
 
       {/* Recent Vouchers / Bordro List */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
             <tr>

@@ -5,22 +5,9 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
-  ArrowRightLeft,
-  Briefcase,
-  Building2,
-  Calendar,
-  CreditCard,
-  FileSpreadsheet,
-  FileText,
-  History,
-  Package,
   Pencil,
-  Phone,
-  Plus,
-  Printer,
   Search,
   Trash2,
-  User,
   X,
 } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
@@ -544,45 +531,39 @@ function FirmalarContent() {
       {showList && (
         <>
       {/* Header */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-violet-100 border-l-4 border-l-violet-600 bg-gradient-to-r from-violet-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-purple-600 text-white shadow-sm">
-            <Building2 className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Ustalar &amp; Firmalar
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Toplam <strong className="text-violet-700">{companies.length}</strong> kayıt •{" "}
-              <strong className="text-violet-700">{filteredCompanies.length}</strong> gösteriliyor
-            </p>
-          </div>
+      <div className="flex flex-col gap-4 rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#0f294a]">
+            Ustalar &amp; Firmalar
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Toplam <strong className="text-[#0f294a]">{companies.length}</strong> kayıt •{" "}
+            <strong className="text-[#0f294a]">{filteredCompanies.length}</strong> gösteriliyor
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={exportCompaniesCsv}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50"
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
             Excel (CSV)
           </button>
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0f294a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#1a3a63]"
           >
-            <Plus className="h-4 w-4" />+ Yeni Usta / Firma
+            + Yeni Usta / Firma
           </button>
         </div>
       </div>
 
       {/* Main Card */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+      <div className="rounded-lg border border-slate-200 bg-white">
         {/* Search & Type Filter Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="relative flex-1 max-w-md">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -592,7 +573,7 @@ function FirmalarContent() {
                 setPage(1);
               }}
               placeholder="Ünvan, yetkili, telefon veya adres ara..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-900 outline-none transition focus:border-[#1d4ed8]"
             />
           </div>
 
@@ -602,26 +583,26 @@ function FirmalarContent() {
                 {
                   id: "all",
                   label: "Tümü",
-                  activeCls: "border-violet-600 bg-violet-600 text-white shadow-xs",
-                  idleCls: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100",
+                  activeCls: "border-[#0f294a] bg-[#0f294a] text-white",
+                  idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
                 },
                 {
                   id: "usta",
                   label: "Usta",
-                  activeCls: "border-amber-500 bg-amber-500 text-white shadow-xs",
+                  activeCls: "border-amber-600 bg-amber-600 text-white",
                   idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100",
                 },
                 {
                   id: "satici",
                   label: "Malzeme Satıcısı",
-                  activeCls: "border-sky-600 bg-sky-600 text-white shadow-xs",
+                  activeCls: "border-sky-700 bg-sky-700 text-white",
                   idleCls: "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100",
                 },
                 {
                   id: "diger",
                   label: "Diğer",
-                  activeCls: "border-fuchsia-600 bg-fuchsia-600 text-white shadow-xs",
-                  idleCls: "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100",
+                  activeCls: "border-slate-700 bg-slate-700 text-white",
+                  idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100",
                 },
               ] as const
             ).map((tab) => (
@@ -632,7 +613,7 @@ function FirmalarContent() {
                   setTypeFilter(tab.id as CompanyFilter);
                   setPage(1);
                 }}
-                className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   typeFilter === tab.id ? tab.activeCls : tab.idleCls
                 }`}
               >
@@ -676,14 +657,13 @@ function FirmalarContent() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-slate-900">{c.unvan}</span>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                               historyCount > 0
-                                ? "bg-violet-100 text-violet-800"
+                                ? "bg-slate-100 text-[#0f294a] border border-slate-200"
                                 : "bg-slate-100 text-slate-500"
                             }`}
                             title="Geçmiş işlem sayısı"
                           >
-                            <History className="h-3 w-3" />
                             {historyCount} hareket
                           </span>
                         </div>
@@ -691,7 +671,7 @@ function FirmalarContent() {
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getTypeBadgeStyle(
+                          className={`inline-flex rounded-md border px-2.5 py-0.5 text-xs font-semibold ${getTypeBadgeStyle(
                             c.firmaTipi
                           )}`}
                         >
@@ -701,15 +681,8 @@ function FirmalarContent() {
                       <td className="px-4 py-3.5 text-slate-700 whitespace-nowrap">
                         {c.yetkili || "-"}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap text-slate-700">
-                        {phone !== "-" ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Phone className="h-3.5 w-3.5 text-slate-400" />
-                            {phone}
-                          </span>
-                        ) : (
-                          "-"
-                        )}
+                      <td className="px-4 py-3.5 whitespace-nowrap text-slate-700 font-mono text-xs">
+                        {phone}
                       </td>
                       <td className="px-4 py-3.5 text-slate-600 max-w-xs truncate" title={c.adres}>
                         {c.adres || "-"}
@@ -722,17 +695,15 @@ function FirmalarContent() {
                           <button
                             type="button"
                             onClick={() => openHistoryDrawer(c)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-violet-50 px-3 text-xs font-semibold text-violet-700 transition-colors hover:bg-violet-100"
+                            className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0f294a] transition-colors hover:bg-slate-50"
                           >
-                            <History className="h-3.5 w-3.5" />
                             Geçmiş / Hareketler
                           </button>
                           <button
                             type="button"
                             onClick={() => openPayModal(c)}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100"
+                            className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
                           >
-                            <CreditCard className="h-3.5 w-3.5" />
                             Ödeme Yap
                           </button>
                           <button
@@ -957,21 +928,21 @@ function FirmalarContent() {
               Firma Listesine Dön
             </button>
           </div>
-          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
             {/* Page Header */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-violet-50/90 via-sky-50/40 to-white px-5 py-4 sm:px-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {historyTarget.kod && (
-                    <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                    <span className="rounded bg-[#0f294a] px-2 py-0.5 font-mono text-xs font-bold text-white">
                       {historyTarget.kod}
                     </span>
                   )}
-                  <h2 className="truncate text-lg font-bold text-slate-900 sm:text-xl">
+                  <h2 className="truncate text-lg font-bold text-[#0f294a] sm:text-xl">
                     {historyTarget.unvan}
                   </h2>
                   <span
-                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getTypeBadgeStyle(
+                    className={`inline-flex rounded-md border px-2.5 py-0.5 text-xs font-semibold ${getTypeBadgeStyle(
                       historyTarget.firmaTipi
                     )}`}
                   >
@@ -979,14 +950,12 @@ function FirmalarContent() {
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-                  <span className="inline-flex items-center gap-1 font-semibold text-violet-800">
-                    <User className="h-3.5 w-3.5 text-violet-600" />
+                  <span className="font-semibold text-slate-800">
                     Yetkili: {historyTarget.yetkili || "Belirtilmemiş"}
                   </span>
                   {(historyTarget.cepTel || historyTarget.telefon) && (
-                    <span className="inline-flex items-center gap-1 font-mono">
-                      <Phone className="h-3.5 w-3.5 text-slate-400" />
-                      {historyTarget.cepTel || historyTarget.telefon}
+                    <span className="font-mono">
+                      Tel: {historyTarget.cepTel || historyTarget.telefon}
                     </span>
                   )}
                   {historyTarget.vergiDairesi && (
@@ -1002,16 +971,15 @@ function FirmalarContent() {
                 <button
                   type="button"
                   onClick={() => openPayModal(historyTarget)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-700"
+                  className="inline-flex h-9 items-center rounded-lg bg-emerald-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
                 >
-                  <CreditCard className="h-4 w-4" />
                   Ödeme Yap
                 </button>
                 <button
                   type="button"
                   onClick={closeHistory}
                   aria-label="Formu kapat"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700"
                 >
                   <X className="h-4 w-4" />
                   Kapat
@@ -1020,13 +988,12 @@ function FirmalarContent() {
             </div>
 
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-200/80 bg-slate-50/70 px-5 py-4 sm:grid-cols-3 sm:px-6">
-              <div className="rounded-xl border border-emerald-200/80 bg-white p-3.5 shadow-2xs">
-                <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
-                  <ArrowRightLeft className="h-4 w-4" />
+            <div className="grid grid-cols-1 gap-3 border-b border-slate-200 bg-slate-50/70 px-5 py-4 sm:grid-cols-3 sm:px-6">
+              <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                <div className="text-xs font-semibold text-emerald-700">
                   Toplam Para Transferi
                 </div>
-                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-lg font-bold text-slate-900">
                   {formatTRY(activeHistory.totalTransferAmount)}
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
@@ -1034,12 +1001,11 @@ function FirmalarContent() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-sky-200/80 bg-white p-3.5 shadow-2xs">
-                <div className="flex items-center gap-2 text-xs font-medium text-sky-700">
-                  <Package className="h-4 w-4" />
+              <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                <div className="text-xs font-semibold text-[#0f294a]">
                   Toplam Alış / Stok Fişi
                 </div>
-                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-lg font-bold text-slate-900">
                   {formatTRY(activeHistory.totalStockAmount)}
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
@@ -1047,12 +1013,11 @@ function FirmalarContent() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-amber-200/80 bg-white p-3.5 shadow-2xs">
-                <div className="flex items-center gap-2 text-xs font-medium text-amber-700">
-                  <Briefcase className="h-4 w-4" />
+              <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+                <div className="text-xs font-semibold text-amber-700">
                   Üstlendiği İş Sayısı
                 </div>
-                <div className="mt-1.5 text-lg font-bold text-slate-900">
+                <div className="mt-1 text-lg font-bold text-slate-900">
                   {activeHistory.sales.length} İş
                 </div>
                 <div className="mt-0.5 text-[11px] text-slate-500">
@@ -1069,45 +1034,39 @@ function FirmalarContent() {
                     id: "transfers",
                     label: "Cari Hesap Dökümü (Borç / Alacak)",
                     count: activeHistory.transfers.length + activeHistory.stocks.length,
-                    icon: ArrowRightLeft,
                   },
                   {
                     id: "stocks",
                     label: "Stok Fişleri",
                     count: activeHistory.stocks.length,
-                    icon: Package,
                   },
                   {
                     id: "info",
                     label: "Yetkili & Firma Bilgileri",
                     count: historyTarget.yetkili ? 1 : 0,
-                    icon: User,
                   },
                   {
                     id: "sales",
                     label: "Satışlar / Usta İşleri",
                     count: activeHistory.sales.length,
-                    icon: Briefcase,
                   },
                 ] as const
               ).map((tab) => {
-                const Icon = tab.icon;
                 const active = historyTab === tab.id;
                 return (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setHistoryTab(tab.id)}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-md px-3.5 py-2 text-xs font-semibold transition-colors ${
                       active
-                        ? "bg-violet-600 text-white shadow-xs"
+                        ? "bg-[#0f294a] text-white"
                         : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-900"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" />
                     {tab.label}
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
+                      className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
                         active ? "bg-white/20 text-white" : "bg-white text-slate-700"
                       }`}
                     >
@@ -1344,17 +1303,15 @@ function FirmalarContent() {
                           <button
                             type="button"
                             onClick={printCompanyLedger}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <Printer className="h-3.5 w-3.5" />
                             Yazdır
                           </button>
                           <button
                             type="button"
                             onClick={exportCompanyLedger}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                            className="inline-flex h-8 items-center rounded-md border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                           >
-                            <FileSpreadsheet className="h-3.5 w-3.5" />
                             Excel (CSV)
                           </button>
                         </div>
@@ -1526,7 +1483,7 @@ function FirmalarContent() {
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
                                 <span
-                                  className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                                  className={`inline-flex rounded-md px-2 py-0.5 text-xs font-semibold ${
                                     isEntry
                                       ? "bg-sky-100 text-sky-800"
                                       : "bg-amber-100 text-amber-800"
@@ -1534,16 +1491,12 @@ function FirmalarContent() {
                                 >
                                   {sv.fisTipi}
                                 </span>
-                                <span className="inline-flex items-center gap-1 font-mono text-xs text-slate-600">
-                                  <FileText className="h-3 w-3 text-slate-400" />
+                                <span className="font-mono text-xs text-slate-600">
                                   {docNo}
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                <span className="inline-flex items-center gap-1">
-                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                                  {formatDateTr(sv.tarih)}
-                                </span>
+                                <span>{formatDateTr(sv.tarih)}</span>
                                 {sv.depo && <span>Depo: {sv.depo}</span>}
                                 {lineCount > 0 && <span>{lineCount} kalem</span>}
                               </div>
@@ -1623,16 +1576,13 @@ function FirmalarContent() {
                                   </Link>
                                 )}
                                 <span
-                                  className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}`}
+                                  className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${statusCls}`}
                                 >
                                   {statusLabel}
                                 </span>
                               </div>
                               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                                <span className="inline-flex items-center gap-1">
-                                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                                  {formatDateTr(s.saleDate)}
-                                </span>
+                                <span>{formatDateTr(s.saleDate)}</span>
                                 {s.stageName && (
                                   <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
                                     {s.stageName}

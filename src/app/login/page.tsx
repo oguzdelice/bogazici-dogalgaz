@@ -2,7 +2,7 @@
 
 import React, { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Flame, Loader2, Lock, ShieldCheck, User } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 function getSafeNextPath(rawNext: string | null): string {
   if (!rawNext) return "/";
@@ -68,29 +68,16 @@ function LoginForm() {
   };
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#1e2235] px-4 py-10 text-slate-100">
-      {/* Subtle decorative sky-blue ambient glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-32 left-1/2 h-96 w-96 -translate-x-1/2 rounded-full bg-sky-500/15 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 right-1/4 h-80 w-80 rounded-full bg-sky-400/10 blur-3xl"
-      />
-
-      <div className="relative z-10 w-full max-w-md space-y-6">
+    <div className="flex min-h-screen w-full items-center justify-center bg-slate-100 px-4 py-10 text-slate-900">
+      <div className="w-full max-w-md space-y-4">
         {/* Main Login Card */}
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-white text-slate-800 shadow-2xl">
+        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-800 shadow-sm">
           {/* Card Brand Header */}
-          <div className="border-b border-slate-100 bg-gradient-to-br from-[#1e2235] via-[#252b44] to-[#1e2235] px-6 py-7 text-center text-white">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/30 shadow-inner">
-              <Flame className="h-7 w-7" />
-            </div>
-            <h1 className="text-xl font-extrabold tracking-tight text-white">
+          <div className="border-b border-slate-200 bg-[#0f294a] px-6 py-6 text-center text-white">
+            <h1 className="text-xl font-bold tracking-tight text-white">
               Boğaziçi Doğalgaz
             </h1>
-            <p className="mt-1 text-xs font-medium text-sky-200/90">
+            <p className="mt-1 text-xs font-medium text-slate-300">
               İş Takip ve Muhasebe Sistemi
             </p>
           </div>
@@ -107,10 +94,9 @@ function LoginForm() {
             {error && (
               <div
                 role="alert"
-                className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-medium text-rose-700"
+                className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
               >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                <span>{error}</span>
+                {error}
               </div>
             )}
 
@@ -122,24 +108,19 @@ function LoginForm() {
                 >
                   Kullanıcı Adı
                 </label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                    <User className="h-4 w-4" />
-                  </span>
-                  <input
-                    id="login-username"
-                    name="username"
-                    type="text"
-                    autoComplete="username"
-                    autoFocus
-                    required
-                    disabled={loading}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Kullanıcı adınız"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60"
-                  />
-                </div>
+                <input
+                  id="login-username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  autoFocus
+                  required
+                  disabled={loading}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Kullanıcı adınız"
+                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0f294a] focus:outline-none disabled:opacity-60"
+                />
               </div>
 
               <div>
@@ -150,9 +131,6 @@ function LoginForm() {
                   Şifre
                 </label>
                 <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                    <Lock className="h-4 w-4" />
-                  </span>
                   <input
                     id="login-password"
                     name="password"
@@ -163,7 +141,7 @@ function LoginForm() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-11 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 disabled:opacity-60"
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white pl-3.5 pr-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#0f294a] focus:outline-none disabled:opacity-60"
                   />
                   <button
                     type="button"
@@ -185,7 +163,7 @@ function LoginForm() {
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70"
+                className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#173a66] focus:outline-none disabled:cursor-not-allowed disabled:opacity-70"
               >
                 {loading ? (
                   <>
@@ -201,9 +179,8 @@ function LoginForm() {
         </div>
 
         {/* Bottom Security Badge */}
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-center text-xs text-sky-100/90 backdrop-blur-xs">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-          <span>AES-256-GCM Uçtan Uca Veri Şifreleme &amp; Güvenli Oturum</span>
+        <div className="text-center text-xs text-slate-500">
+          AES-256-GCM Uçtan Uca Veri Şifreleme &amp; Güvenli Oturum
         </div>
       </div>
     </div>
@@ -214,7 +191,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen w-full items-center justify-center bg-[#1e2235] text-sm text-sky-200">
+        <div className="flex min-h-screen w-full items-center justify-center bg-slate-100 text-sm text-slate-600">
           Giriş ekranı yükleniyor...
         </div>
       }

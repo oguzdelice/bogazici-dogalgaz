@@ -3,60 +3,11 @@
 import React, { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  FileSpreadsheet,
-  Flame,
-  Landmark,
-  Plus,
-  Receipt,
-  TrendingUp,
-  UserPlus,
-} from "lucide-react";
 import { SALE_STAGES } from "@/lib/gaspro-menus";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import type { AccountVoucher, Sale } from "@/types/gaspro";
 
 const RECENT_ACTIVE_SALES_LIMIT = 12;
-
-const STAGE_ACCENTS = [
-  {
-    card: "border-l-indigo-500 hover:border-indigo-300 hover:bg-indigo-50/40",
-    badge: "bg-indigo-100 text-indigo-700 ring-1 ring-indigo-200/80",
-    dot: "bg-indigo-500",
-    arrow: "group-hover:text-indigo-600",
-  },
-  {
-    card: "border-l-sky-500 hover:border-sky-300 hover:bg-sky-50/40",
-    badge: "bg-sky-100 text-sky-700 ring-1 ring-sky-200/80",
-    dot: "bg-sky-500",
-    arrow: "group-hover:text-sky-600",
-  },
-  {
-    card: "border-l-violet-500 hover:border-violet-300 hover:bg-violet-50/40",
-    badge: "bg-violet-100 text-violet-700 ring-1 ring-violet-200/80",
-    dot: "bg-violet-500",
-    arrow: "group-hover:text-violet-600",
-  },
-  {
-    card: "border-l-emerald-500 hover:border-emerald-300 hover:bg-emerald-50/40",
-    badge: "bg-emerald-100 text-emerald-700 ring-1 ring-emerald-200/80",
-    dot: "bg-emerald-500",
-    arrow: "group-hover:text-emerald-600",
-  },
-  {
-    card: "border-l-amber-500 hover:border-amber-300 hover:bg-amber-50/40",
-    badge: "bg-amber-100 text-amber-800 ring-1 ring-amber-200/80",
-    dot: "bg-amber-500",
-    arrow: "group-hover:text-amber-600",
-  },
-  {
-    card: "border-l-teal-500 hover:border-teal-300 hover:bg-teal-50/40",
-    badge: "bg-teal-100 text-teal-700 ring-1 ring-teal-200/80",
-    dot: "bg-teal-500",
-    arrow: "group-hover:text-teal-600",
-  },
-] as const;
 
 function formatDateTr(val?: string): string {
   if (!val) return "-";
@@ -179,37 +130,34 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Welcome Banner + 3 Quick Action Buttons */}
-      <div className="flex flex-col gap-5 rounded-2xl bg-gradient-to-r from-[#16325c] via-[#1d4ed8] to-[#0284c7] p-5 sm:p-6 text-white shadow-md lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-5 rounded-md border border-slate-300 border-l-4 border-l-[#0f294a] bg-white p-5 sm:p-6 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="text-xl font-bold tracking-tight text-[#0f294a] sm:text-2xl">
             Hoş Geldiniz, {displayName}
           </h1>
-          <p className="mt-1 text-sm text-sky-100/90">
+          <p className="mt-1 text-sm text-slate-600">
             Aktif doğalgaz işlerinizi, SİDAŞ aşamalarınızı, kasa bakiyenizi ve stok durumunuzu tek ekrandan takip edin.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/satislar?yeni=1"
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-5 text-sm font-bold text-[#16325c] shadow-sm hover:bg-sky-50 transition-colors"
+            className="inline-flex h-10 items-center rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] transition-colors"
           >
-            <Plus className="h-4 w-4 text-blue-600" />
-            <span>Yeni İş Başlat</span>
+            Yeni İş Başlat
           </Link>
           <Link
             href="/hesaplar?yeni=tahsilat"
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-white shadow-sm ring-1 ring-emerald-300/40 hover:bg-emerald-400 transition-colors"
+            className="inline-flex h-10 items-center rounded-md bg-[#1e3a5f] px-4 text-sm font-semibold text-white hover:bg-[#0f294a] transition-colors"
           >
-            <Receipt className="h-4 w-4" />
-            <span>Tahsilat Al</span>
+            Tahsilat Al
           </Link>
           <Link
             href="/musteriler?yeni=1"
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-amber-300/50 bg-white/15 px-5 text-sm font-semibold text-white backdrop-blur-xs shadow-sm hover:bg-white/25 transition-colors"
+            className="inline-flex h-10 items-center rounded-md border border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
           >
-            <UserPlus className="h-4 w-4 text-amber-300" />
-            <span>Yeni Müşteri</span>
+            Yeni Müşteri
           </Link>
         </div>
       </div>
@@ -217,48 +165,38 @@ export default function DashboardPage() {
       {/* 6 SİDAŞ / İş Aşaması Counter Cards */}
       <section aria-label="SİDAŞ iş aşamaları">
         <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-blue-600 text-white shadow-2xs">
-              <Flame className="h-3.5 w-3.5" />
-            </span>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-              SİDAŞ &amp; İş Aşamaları
-            </h2>
-          </div>
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            SİDAŞ &amp; İş Aşamaları
+          </h2>
           <Link
             href="/satislar?durum=aktif"
-            className="inline-flex items-center gap-1 rounded-lg bg-white/80 px-2.5 py-1 text-xs font-semibold text-blue-700 ring-1 ring-blue-200/80 hover:bg-blue-50 transition-colors"
+            className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-[#0f294a] hover:bg-slate-50 transition-colors"
           >
-            Tüm işleri gör <ArrowRight className="h-3.5 w-3.5" />
+            Tüm işleri gör
           </Link>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          {SALE_STAGES.map((stage, idx) => {
+          {SALE_STAGES.map((stage) => {
             const count = liveStageCounts[stage.stageKey] ?? 0;
-            const accent = STAGE_ACCENTS[idx % STAGE_ACCENTS.length];
             return (
               <Link
                 key={stage.id}
                 href={`/satislar?agac=${stage.stageKey}`}
-                className={`group flex flex-col justify-between rounded-2xl border border-slate-200/80 border-l-4 bg-white p-4 shadow-xs hover:shadow-md transition-all ${accent.card}`}
+                className="group flex flex-col justify-between rounded-md border border-slate-300 border-l-4 border-l-[#1e3a5f] bg-white p-4 hover:border-[#0f294a] hover:bg-slate-50 transition-colors"
               >
-                <div className="flex items-start justify-between gap-2">
+                <div>
                   <span
                     suppressHydrationWarning
-                    className={`inline-flex min-w-[2.25rem] items-center justify-center rounded-xl px-2.5 py-1 text-xl font-bold tracking-tight ${
-                      count > 0 ? accent.badge : "bg-slate-100 text-slate-400"
+                    className={`inline-flex min-w-[2.25rem] items-center justify-center rounded border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xl font-bold tracking-tight ${
+                      count > 0 ? "text-[#0f294a]" : "text-slate-400"
                     }`}
                   >
                     {count}
                   </span>
-                  <ArrowRight
-                    className={`h-4 w-4 text-slate-300 group-hover:translate-x-0.5 transition-all ${accent.arrow}`}
-                  />
                 </div>
-                <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold leading-snug text-slate-700 group-hover:text-slate-900">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${accent.dot}`} />
-                  <span>{stage.label}</span>
+                <div className="mt-3 text-xs font-semibold leading-snug text-slate-700 group-hover:text-slate-900">
+                  {stage.label}
                 </div>
               </Link>
             );
@@ -269,8 +207,8 @@ export default function DashboardPage() {
       {/* Main 2-Column Content: Recent Active Jobs (12) + Cash & Cari Summary */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left 8 Cols: Recent Active Jobs */}
-        <div className="xl:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+        <div className="xl:col-span-8 rounded-md border border-slate-300 bg-white overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 px-5 py-4 sm:px-6">
             <div>
               <h2 className="text-base font-bold text-slate-900">
                 Son Aktif İşler ({activeSales.length})
@@ -298,23 +236,22 @@ export default function DashboardPage() {
                   );
                   showToast("Aktif işler Excel (CSV) olarak indirildi.");
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
               >
-                <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
                 Excel
               </button>
               <Link
                 href="/satislar?durum=aktif"
-                className="inline-flex items-center gap-1 rounded-xl bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+                className="inline-flex items-center rounded-md bg-[#0f294a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1e3a5f] transition-colors"
               >
-                Tümünü Gör <ArrowRight className="h-3.5 w-3.5" />
+                Tümünü Gör
               </Link>
             </div>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-blue-50/60 text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <thead className="bg-slate-100 border-b border-slate-300 text-xs font-bold uppercase tracking-wide text-slate-700">
                 <tr>
                   <th className="px-5 py-3">İş No / Tarih</th>
                   <th className="px-4 py-3">Müşteri</th>
@@ -323,7 +260,7 @@ export default function DashboardPage() {
                   <th className="px-5 py-3 text-right">Kalan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {displayedActiveSales.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-5 py-12 text-center text-sm text-slate-500">
@@ -347,7 +284,7 @@ export default function DashboardPage() {
                             router.push(targetHref);
                           }
                         }}
-                        className="cursor-pointer hover:bg-blue-50/40 focus:outline-none focus-visible:bg-blue-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 transition-colors"
+                        className="cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0f294a] transition-colors"
                       >
                         <td className="px-5 py-3.5 whitespace-nowrap">
                           <div className="font-mono text-xs font-semibold text-slate-800">
@@ -362,7 +299,7 @@ export default function DashboardPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className="inline-flex rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 ring-1 ring-blue-200/70">
+                          <span className="inline-block rounded border border-slate-300 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-800">
                             {s.stageName}
                           </span>
                         </td>
@@ -371,7 +308,7 @@ export default function DashboardPage() {
                         </td>
                         <td
                           className={`px-5 py-3.5 text-right font-bold whitespace-nowrap ${
-                            kalan > 0 ? "text-rose-600" : "text-emerald-600"
+                            kalan > 0 ? "text-rose-700" : "text-emerald-700"
                           }`}
                         >
                           {kalan.toLocaleString("tr-TR")} ₺
@@ -385,16 +322,16 @@ export default function DashboardPage() {
           </div>
 
           {activeSales.length > RECENT_ACTIVE_SALES_LIMIT && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-slate-50 px-5 py-3 text-xs text-slate-600">
               <span>
                 En güncel <strong>{RECENT_ACTIVE_SALES_LIMIT}</strong> aktif iş gösteriliyor (toplam{" "}
                 <strong>{activeSales.length}</strong> kayıt).
               </span>
               <Link
                 href="/satislar?durum=aktif"
-                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
+                className="font-semibold text-[#0f294a] hover:underline"
               >
-                Tümünü Gör <ArrowRight className="h-3.5 w-3.5" />
+                Tümünü Gör
               </Link>
             </div>
           )}
@@ -402,80 +339,68 @@ export default function DashboardPage() {
 
         {/* Right 4 Cols: Kasa & Cari Summary + Recent Vouchers */}
         <div className="xl:col-span-4 space-y-6">
-          <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-teal-500 bg-white p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="rounded-md border border-slate-300 border-t-4 border-t-[#0f294a] bg-white p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">Kasa &amp; Cari Özeti</h2>
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-blue-600 text-white shadow-xs">
-                <Landmark className="h-5 w-5" />
-              </span>
             </div>
-            <div className="space-y-2.5 text-sm">
+            <div className="space-y-2 text-sm">
               <FinanceRow
                 label="Nakit Kasa"
                 value={kasaTotal}
                 href="/kasa"
                 color="text-emerald-700"
-                rowBg="bg-emerald-50/80 border-emerald-200/70 hover:border-emerald-300 hover:bg-emerald-100/60"
               />
               <FinanceRow
                 label="Banka Hesapları"
                 value={bankaTotal}
                 href="/kasa"
-                color="text-sky-700"
-                rowBg="bg-sky-50/80 border-sky-200/70 hover:border-sky-300 hover:bg-sky-100/60"
+                color="text-[#0f294a]"
               />
               <FinanceRow
                 label="Müşteri Alacakları"
                 value={musteriAlacak}
                 href="/raporlar?tur=musteri-acik"
-                color="text-indigo-700"
-                rowBg="bg-indigo-50/80 border-indigo-200/70 hover:border-indigo-300 hover:bg-indigo-100/60"
+                color="text-[#1e3a5f]"
               />
               <FinanceRow
                 label="Tedarikçi / Usta Borçları"
                 value={tedarikciBorc}
                 href="/raporlar?tur=firma-acik"
                 color="text-rose-700"
-                rowBg="bg-rose-50/80 border-rose-200/70 hover:border-rose-300 hover:bg-rose-100/60"
               />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/kasa"
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100/80 transition-colors"
+                className="flex items-center justify-center rounded-md border border-slate-300 bg-slate-50 py-2 text-xs font-semibold text-[#0f294a] hover:bg-slate-100 transition-colors"
               >
-                Kasa &amp; Banka <ArrowRight className="h-3.5 w-3.5" />
+                Kasa &amp; Banka
               </Link>
               <Link
                 href="/hesaplar"
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-blue-200/80 bg-blue-50/70 py-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100/80 transition-colors"
+                className="flex items-center justify-center rounded-md border border-slate-300 bg-slate-50 py-2 text-xs font-semibold text-[#0f294a] hover:bg-slate-100 transition-colors"
               >
-                Ön Muhasebe <ArrowRight className="h-3.5 w-3.5" />
+                Ön Muhasebe
               </Link>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 bg-white p-5 sm:p-6 shadow-xs space-y-3">
+          <div className="rounded-md border border-slate-300 border-t-4 border-t-[#1e3a5f] bg-white p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">Son Finans Hareketleri</h2>
-              <div className="flex items-center gap-2">
-                <Link
-                  href="/hesaplar"
-                  className="text-xs font-semibold text-emerald-700 hover:underline"
-                >
-                  Tümünü Gör →
-                </Link>
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200/70">
-                  <TrendingUp className="h-4 w-4" />
-                </span>
-              </div>
+              <Link
+                href="/hesaplar"
+                className="text-xs font-semibold text-[#0f294a] hover:underline"
+              >
+                Tümünü Gör
+              </Link>
             </div>
             {recentVouchers.length === 0 ? (
               <div className="py-6 text-center text-sm text-slate-500">
                 Henüz finans hareketi bulunmuyor.
               </div>
             ) : (
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-slate-200">
                 {recentVouchers.map((v) => {
                   const kind = classifyVoucherKind(v.fisTuru);
                   const amt = v.toplamTutar || v.tutar || 0;
@@ -490,7 +415,7 @@ export default function DashboardPage() {
                     <Link
                       key={v.id}
                       href={resolveVoucherHref(v)}
-                      className="-mx-2 flex items-center justify-between rounded-xl px-2 py-2.5 text-sm transition-colors hover:bg-slate-50"
+                      className="-mx-2 flex items-center justify-between rounded-md px-2 py-2.5 text-sm transition-colors hover:bg-slate-50"
                     >
                       <div className="min-w-0 pr-3">
                         <div className="truncate font-semibold text-slate-800">
@@ -521,18 +446,16 @@ function FinanceRow({
   value,
   href,
   color,
-  rowBg,
 }: {
   label: string;
   value: number;
   href: string;
   color: string;
-  rowBg: string;
 }) {
   return (
     <Link
       href={href}
-      className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors ${rowBg}`}
+      className="flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2.5 transition-colors hover:bg-slate-100"
     >
       <span className="font-medium text-slate-700">{label}</span>
       <span className={`font-bold whitespace-nowrap ${color}`}>

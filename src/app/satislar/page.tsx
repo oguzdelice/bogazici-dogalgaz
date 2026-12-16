@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Briefcase, Check, FolderOpen, Plus, Search, Trash2, X } from "lucide-react";
+import { Search, Trash2, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import {
   ACTIVE_SALE_STAGES,
@@ -409,28 +409,22 @@ function SatislarContent() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-100 border-l-4 border-l-blue-600 bg-gradient-to-r from-blue-50/90 to-white p-5 shadow-xs">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
-            <Briefcase className="h-6 w-6" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">
-            İşler &amp; Satışlar
-          </h1>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-4 sm:p-5">
+        <h1 className="text-xl font-bold tracking-tight text-[#0f294a]">
+          İşler &amp; Satışlar
+        </h1>
 
         <button
           type="button"
           onClick={() => openNewDrawer(null)}
-          className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-indigo-700"
+          className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0f294a] px-4 text-sm font-semibold text-white transition hover:bg-[#1a3a63]"
         >
-          <Plus className="h-5 w-5" />
-          Yeni İş Başlat
+          + Yeni İş Başlat
         </button>
       </div>
 
       {/* Filters Card: 6 SİDAŞ Stage Pills + Status Segmented Control + Instant Search */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         {/* 6 SİDAŞ Stage Filter Pills */}
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -439,7 +433,7 @@ function SatislarContent() {
               setStageFilter("all");
               setPage(1);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
               stageFilter === "all"
                 ? "border-[#0f294a] bg-[#0f294a] text-white"
                 : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -447,7 +441,7 @@ function SatislarContent() {
           >
             <span>Tümü</span>
             <span
-              className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+              className={`rounded px-1.5 py-0.5 text-[11px] ${
                 stageFilter === "all"
                   ? "bg-white/20 text-white"
                   : "bg-slate-200/80 text-slate-700"
@@ -468,13 +462,13 @@ function SatislarContent() {
                   setStageFilter(active ? "all" : String(st.stageKey));
                   setPage(1);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
                   active ? st.pillActiveClass : st.badgeClass
                 }`}
               >
                 <span>{st.label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                  className={`rounded px-1.5 py-0.5 text-[11px] ${
                     active
                       ? "bg-white/25 text-white"
                       : "bg-white/80 text-current"
@@ -488,9 +482,9 @@ function SatislarContent() {
         </div>
 
         {/* Status Segmented Control + Instant Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
               {(
                 [
                   { value: "0", label: "Aktif" },
@@ -505,9 +499,9 @@ function SatislarContent() {
                     setClosedFilter(opt.value);
                     setPage(1);
                   }}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
                     closedFilter === opt.value
-                      ? "bg-white text-[#0f294a] shadow-xs"
+                      ? "bg-white text-[#0f294a] shadow-2xs"
                       : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
@@ -517,13 +511,13 @@ function SatislarContent() {
             </div>
 
             {activeCustomerFilterName && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800">
                 Müşteri: {activeCustomerFilterName}
                 <button
                   type="button"
                   onClick={clearCustomerFilter}
                   aria-label="Müşteri filtresini kaldır"
-                  className="rounded-full p-0.5 text-blue-600 hover:bg-blue-100 hover:text-blue-900"
+                  className="rounded p-0.5 text-blue-600 hover:bg-blue-100 hover:text-blue-900"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -531,14 +525,14 @@ function SatislarContent() {
             )}
 
             {kodParam && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800">
                 İş Kodu: {kodParam}
                 {activeJobCodeMeta?.title ? ` — ${activeJobCodeMeta.title}` : ""}
                 <button
                   type="button"
                   onClick={clearKodFilter}
                   aria-label="İş kodu filtresini kaldır"
-                  className="rounded-full p-0.5 text-indigo-600 hover:bg-indigo-100 hover:text-indigo-900"
+                  className="rounded p-0.5 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -555,7 +549,7 @@ function SatislarContent() {
                 setPage(1);
               }}
               placeholder="Müşteri, telefon, iş no, proje no, usta..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-9 text-sm text-slate-900 focus:border-blue-500 focus:bg-white focus:outline-none"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-9 text-sm text-slate-900 focus:border-[#1d4ed8] focus:outline-none"
             />
             {search && (
               <button
@@ -565,7 +559,7 @@ function SatislarContent() {
                   setSearch("");
                   setPage(1);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -574,8 +568,8 @@ function SatislarContent() {
         </div>
       </div>
 
-      {/* Modern Airy Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+      {/* Table */}
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-100/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -668,15 +662,14 @@ function SatislarContent() {
                         <div className="flex flex-col items-start gap-1">
                           <div className="flex items-center gap-1.5">
                             {allStepsDone ? (
-                              <span className="inline-flex h-8 w-48 items-center justify-center gap-1 rounded-full border border-emerald-300 bg-emerald-100 px-3 text-center text-xs font-bold text-emerald-800">
-                                <Check className="h-3.5 w-3.5 shrink-0" />
+                              <span className="inline-flex h-7 w-48 items-center justify-center rounded-md border border-emerald-300 bg-emerald-50 px-3 text-center text-xs font-semibold text-emerald-800">
                                 <span className="truncate">
                                   Tamamlandı{stepsList.length > 0 ? ` (${stepsList.length}/${stepsList.length})` : ""}
                                 </span>
                               </span>
                             ) : (
                               <span
-                                className={`inline-flex h-8 w-48 items-center justify-center rounded-full border px-3 text-center text-xs font-bold ${stDef.badgeClass}`}
+                                className={`inline-flex h-7 w-48 items-center justify-center rounded-md border px-3 text-center text-xs font-semibold ${stDef.badgeClass}`}
                               >
                                 <span className="truncate">{currentStageLabel}</span>
                               </span>
@@ -723,9 +716,8 @@ function SatislarContent() {
                           <button
                             type="button"
                             onClick={() => openEditDrawer(s)}
-                            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 shadow-2xs transition hover:border-blue-600 hover:bg-blue-600 hover:text-white"
+                            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0f294a] transition hover:border-[#0f294a] hover:bg-[#0f294a] hover:text-white"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
                             Aç / Yönet
                           </button>
                           <button

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Link2, Lock, PackageCheck, Percent, RefreshCw, Save, Search, Trash2 } from "lucide-react";
+import { Search } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 
 function formatDateTR(val?: string | null): string {
@@ -161,7 +161,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
   if (slug === "siparis-formu" || slug === "siparis-fis-listesi") {
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
           <h1 className="text-lg font-bold text-slate-900">{title}</h1>
           <form onSubmit={saveOrder} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div>
@@ -184,15 +184,15 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
               >
-                <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Siparişi Kaydet"}
+                {busy ? "Kaydediliyor..." : "Siparişi Kaydet"}
               </button>
             </div>
           </form>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
@@ -226,9 +226,9 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                         type="button"
                         aria-label={`${o.orderNo} siparişini sil`}
                         onClick={() => deleteOrder(o.id)}
-                        className="text-rose-600 hover:bg-rose-50 p-1 rounded"
+                        className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        Sil
                       </button>
                     </td>
                   </tr>
@@ -254,7 +254,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
     );
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-3">
           <h1 className="text-lg font-bold text-slate-900">{title}</h1>
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -263,11 +263,11 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
               value={serialQuery}
               onChange={(e) => setSerialQuery(e.target.value)}
               placeholder="Cihaz seri no, satış no veya müşteri adı girin..."
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm focus:border-sky-500 focus:bg-white focus:outline-none"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-[#0f294a] focus:outline-none"
             />
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
@@ -352,7 +352,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
 
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-lg font-bold text-slate-900">Toplu Fiyat Girişi</h1>
@@ -365,7 +365,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                 aria-label="Stok grubu filtresi"
                 value={groupFilter}
                 onChange={(e) => setGroupFilter(e.target.value)}
-                className="h-9 rounded-xl border border-slate-200 px-3 text-sm"
+                className="h-9 rounded-md border border-slate-300 px-3 text-sm"
               >
                 <option value="all">Tüm Gruplar ({stocks.length})</option>
                 {groups.map((g) => (
@@ -375,20 +375,20 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                 ))}
               </select>
               <div className="flex items-center gap-1">
-                <Percent className="h-4 w-4 text-slate-400" />
+                <span className="text-sm font-semibold text-slate-500">%</span>
                 <input
                   type="number"
                   aria-label="Yüzde değişim oranı"
                   value={percentChange}
                   onChange={(e) => setPercentChange(e.target.value)}
-                  className="h-9 w-20 rounded-xl border border-slate-200 px-2.5 text-sm font-bold"
+                  className="h-9 w-20 rounded-md border border-slate-300 px-2.5 text-sm font-bold"
                 />
               </div>
               <button
                 type="button"
                 disabled={busy}
                 onClick={applyBulkPercent}
-                className="rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                className="rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
               >
                 {busy ? "Uygulanıyor..." : `Oranı Uygula (${list.length})`}
               </button>
@@ -396,7 +396,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
@@ -467,17 +467,12 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
 
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-              <Lock className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-              <p className="text-xs text-slate-500">
-                Seçilen tarih öncesindeki muhasebe ve stok kayıtlarının değiştirilmesini engelleyin
-              </p>
-            </div>
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+            <p className="text-xs text-slate-500">
+              Seçilen tarih öncesindeki muhasebe ve stok kayıtlarının değiştirilmesini engelleyin
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 max-w-2xl">
@@ -490,7 +485,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                 type="date"
                 value={muhasebeLockDate}
                 onChange={(e) => setLockEdits((p) => ({ ...p, muhasebeLockDate: e.target.value }))}
-                className="h-10 w-full rounded-xl border border-slate-200 px-3"
+                className="h-9 w-full rounded-md border border-slate-300 px-3"
               />
             </div>
             <div>
@@ -502,7 +497,7 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                 type="date"
                 value={stokLockDate}
                 onChange={(e) => setLockEdits((p) => ({ ...p, stokLockDate: e.target.value }))}
-                className="h-10 w-full rounded-xl border border-slate-200 px-3"
+                className="h-9 w-full rounded-md border border-slate-300 px-3"
               />
             </div>
             <div className="sm:col-span-2">
@@ -510,9 +505,9 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
                 type="button"
                 disabled={busy}
                 onClick={saveLockDates}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
               >
-                <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Kilitleme Tarihlerini Kaydet"}
+                {busy ? "Kaydediliyor..." : "Kilitleme Tarihlerini Kaydet"}
               </button>
             </div>
           </div>
@@ -575,26 +570,21 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
 
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-                <Link2 className="h-5 w-5" />
-              </span>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-                <p className="text-xs text-slate-500">
-                  Stok gruplarının muhasebe hesap planı ile otomatik entegrasyon eşleştirmeleri
-                </p>
-              </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+              <p className="text-xs text-slate-500">
+                Stok gruplarının muhasebe hesap planı ile otomatik entegrasyon eşleştirmeleri
+              </p>
             </div>
             <button
               type="button"
               disabled={busy}
               onClick={saveAccountLinks}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+              className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
             >
-              <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Bağlantıları Kaydet"}
+              {busy ? "Kaydediliyor..." : "Bağlantıları Kaydet"}
             </button>
           </div>
 
@@ -736,27 +726,22 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
 
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-                <RefreshCw className="h-5 w-5" />
-              </span>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-                <p className="text-xs text-slate-500">
-                  Toplam <strong>{stocks.length}</strong> stok kartı için ağırlıklı ortalama alış fiyatı hesaplaması
-                  {lastRunLabel ? ` • ${lastRunLabel}` : ""}
-                </p>
-              </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+              <p className="text-xs text-slate-500">
+                Toplam <strong>{stocks.length}</strong> stok kartı için ağırlıklı ortalama alış fiyatı hesaplaması
+                {lastRunLabel ? ` • ${lastRunLabel}` : ""}
+              </p>
             </div>
             <button
               type="button"
               disabled={busy}
               onClick={recalculateAverages}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+              className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
             >
-              <RefreshCw className="h-4 w-4" /> {busy ? "Hesaplanıyor..." : "Ortalamaları Yeniden Hesapla"}
+              {busy ? "Hesaplanıyor..." : "Ortalamaları Yeniden Hesapla"}
             </button>
           </div>
 
@@ -834,27 +819,22 @@ export function StockToolsModule({ slug, title }: { slug: string; title: string 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-              <PackageCheck className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-              <p className="text-xs text-slate-500">
-                Depo fiziki sayım miktarlarını girin ve sistem bakiyesiyle karşılaştırın
-                {savedCountData.date ? ` • Son sayım: ${formatDateTR(savedCountData.date)}` : ""}
-              </p>
-            </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+            <p className="text-xs text-slate-500">
+              Depo fiziki sayım miktarlarını girin ve sistem bakiyesiyle karşılaştırın
+              {savedCountData.date ? ` • Son sayım: ${formatDateTR(savedCountData.date)}` : ""}
+            </p>
           </div>
           <button
             type="button"
             disabled={busy}
             onClick={saveStockCount}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+            className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
           >
-            <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Sayım Listesini Kaydet"}
+            {busy ? "Kaydediliyor..." : "Sayım Listesini Kaydet"}
           </button>
         </div>
 

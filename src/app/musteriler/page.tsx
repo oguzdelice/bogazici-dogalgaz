@@ -5,21 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
-  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardList,
-  MapPin,
-  Pencil,
-  Phone,
-  Plus,
-  Printer,
-  Save,
   Search,
   Trash2,
-  User,
-  Wallet,
   X,
   XCircle,
 } from "lucide-react";
@@ -994,22 +984,17 @@ function MusterilerContent() {
       {!(collectionOpen && selectedCustomer) && (
         <>
       {/* Page Header */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100 border-l-4 border-l-emerald-600 bg-gradient-to-r from-emerald-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-sm">
-            <User className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">Müşteriler</h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Toplam <strong className="text-emerald-700">{customers.length.toLocaleString("tr-TR")}</strong> müşteri kaydı
-            </p>
-          </div>
+      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#0f294a]">Müşteriler</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Toplam <strong className="text-[#0f294a]">{customers.length.toLocaleString("tr-TR")}</strong> müşteri kaydı
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 sm:w-72 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-500" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={filter}
               onChange={(e) => {
@@ -1017,24 +1002,24 @@ function MusterilerContent() {
                 setPage(1);
               }}
               placeholder="Ad, telefon, abone no, mahalle ara..."
-              className="h-10 w-full rounded-xl border border-emerald-200/80 bg-white pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#1d4ed8] focus:outline-none"
             />
           </div>
           <button
             type="button"
             onClick={startNewCustomer}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1a3a63] transition-colors"
           >
-            <Plus className="h-4 w-4" /> Yeni Müşteri
+            + Yeni Müşteri
           </button>
         </div>
       </div>
 
       {/* List View (shown when no customer is selected) */}
       {!selectedCustomer && !isNewMode ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between border-b border-emerald-100 bg-emerald-50/40 px-5 py-3.5">
-            <span className="text-sm font-semibold text-emerald-950">
+        <div className="rounded-lg border border-slate-200 bg-white flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+            <span className="text-sm font-semibold text-[#0f294a]">
               Müşteri Listesi ({filtered.length.toLocaleString("tr-TR")})
             </span>
             {filter && (
@@ -1044,7 +1029,7 @@ function MusterilerContent() {
                   setFilter("");
                   setPage(1);
                 }}
-                className="text-xs font-medium text-emerald-700 hover:underline"
+                className="text-xs font-medium text-[#1d4ed8] hover:underline"
               >
                 Temizle
               </button>
@@ -1064,7 +1049,7 @@ function MusterilerContent() {
                     key={c.id}
                     type="button"
                     onClick={() => selectCustomer(c)}
-                    className="w-full px-5 py-3.5 text-left transition-colors hover:bg-emerald-50/40"
+                    className="w-full px-5 py-3.5 text-left transition-colors hover:bg-slate-50"
                   >
                     <div className="flex items-center justify-between gap-4">
                       <div className="min-w-0">
@@ -1073,8 +1058,7 @@ function MusterilerContent() {
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-500">
                           {(c.mobile || c.phone) && (
-                            <span className="inline-flex items-center gap-1">
-                              <Phone className="h-3 w-3 text-slate-400" />
+                            <span className="font-mono">
                               {c.mobile || c.phone}
                             </span>
                           )}
@@ -1087,7 +1071,7 @@ function MusterilerContent() {
                         </div>
                       </div>
                       {openBal > 0 && (
-                        <span className="shrink-0 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 border border-amber-200/80">
+                        <span className="shrink-0 rounded-md bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
                           {formatMoney(openBal)}
                         </span>
                       )}
@@ -1140,25 +1124,20 @@ function MusterilerContent() {
           {/* Top: Customer Info Card */}
           <form
             onSubmit={saveCustomer}
-            className="rounded-2xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-5"
+            className="rounded-lg border border-slate-200 bg-white p-5 sm:p-6 space-y-5"
           >
-            <div className="-mx-5 -mt-5 sm:-mx-6 sm:-mt-6 flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-emerald-100/90 bg-gradient-to-r from-emerald-50/85 via-sky-50/55 to-white px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-xs">
-                  <User className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-bold text-[#0f294a]">
-                    {isNewMode || !selectedId
-                      ? "Yeni Müşteri Kartı"
-                      : form.fullName || "Müşteri Detayı"}
-                  </h2>
-                  <p className="text-xs font-medium text-emerald-700/90">
-                    {selectedId
-                      ? `Müşteri Kodu: ${form.code || "-"}`
-                      : "Temel bilgileri doldurup kaydedin"}
-                  </p>
-                </div>
+            <div className="-mx-5 -mt-5 sm:-mx-6 sm:-mt-6 flex flex-wrap items-center justify-between gap-3 rounded-t-lg border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="text-lg font-bold text-[#0f294a]">
+                  {isNewMode || !selectedId
+                    ? "Yeni Müşteri Kartı"
+                    : form.fullName || "Müşteri Detayı"}
+                </h2>
+                <p className="text-xs font-medium text-slate-600">
+                  {selectedId
+                    ? `Müşteri Kodu: ${form.code || "-"}`
+                    : "Temel bilgileri doldurup kaydedin"}
+                </p>
               </div>
 
               {selectedId && (
@@ -1166,9 +1145,9 @@ function MusterilerContent() {
                   <button
                     type="button"
                     onClick={deleteCustomer}
-                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                   >
-                    <Trash2 className="h-4 w-4" /> Sil
+                    Sil
                   </button>
                 </div>
               )}
@@ -1259,8 +1238,8 @@ function MusterilerContent() {
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400" /> Açık Adres
+                <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  Açık Adres
                 </label>
                 <input
                   value={form.address}
@@ -1342,9 +1321,9 @@ function MusterilerContent() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+                className="inline-flex h-10 cursor-pointer items-center rounded-lg bg-[#0f294a] px-5 text-sm font-semibold text-white hover:bg-[#1a3a63] disabled:opacity-60 transition-colors"
               >
-                <Save className="h-4 w-4" /> {saving ? "Kaydediliyor..." : "Kaydet"}
+                {saving ? "Kaydediliyor..." : "Kaydet"}
               </button>
             </div>
           </form>
@@ -1353,10 +1332,9 @@ function MusterilerContent() {
           {selectedCustomer && !isNewMode && (
             <>
               {/* 1. ADRES BİLGİLERİ (Adres 1, Adres 2, Adres 3) */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
-                    <MapPin className="h-4 w-4 text-emerald-600" />
+              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+                  <div className="text-sm font-bold text-[#0f294a]">
                     Adres Bilgileri ({customerAddresses.length})
                   </div>
                 </div>
@@ -1498,9 +1476,8 @@ function MusterilerContent() {
                               <button
                                 type="submit"
                                 disabled={addressSaving}
-                                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                                className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-[#0f294a] px-4 text-xs font-semibold text-white hover:bg-[#1a3a63] disabled:opacity-60"
                               >
-                                <Save className="h-3.5 w-3.5" />
                                 {addressSaving ? "Kaydediliyor..." : `${slotTitle} Kaydet`}
                               </button>
                             </div>
@@ -1520,12 +1497,11 @@ function MusterilerContent() {
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                                  <MapPin className="h-3 w-3" />
+                                <span className="inline-flex items-center rounded-md bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-bold text-[#0f294a]">
                                   {slotTitle}
                                 </span>
                                 {addr?.aboneNo && (
-                                  <span className="rounded-full bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                  <span className="rounded-md bg-slate-200/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                                     Abone: {addr.aboneNo}
                                   </span>
                                 )}
@@ -1534,9 +1510,8 @@ function MusterilerContent() {
                                 <button
                                   type="button"
                                   onClick={() => openEditAddressSlot(slotIdx)}
-                                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-600 hover:text-white"
+                                  className="inline-flex h-7 cursor-pointer items-center rounded-md border border-slate-300 bg-white px-2.5 text-[11px] font-semibold text-[#0f294a] transition hover:bg-[#0f294a] hover:text-white"
                                 >
-                                  <Pencil className="h-3 w-3" />
                                   Düzenle
                                 </button>
                                 {addr && addr.id > 0 && (
@@ -1565,8 +1540,7 @@ function MusterilerContent() {
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                                   {cityLine && <span>{cityLine}</span>}
                                   {addr.telefon && (
-                                    <span className="inline-flex items-center gap-1">
-                                      <Phone className="h-3 w-3 text-slate-400" />
+                                    <span className="font-mono">
                                       {addr.telefon}
                                     </span>
                                   )}
@@ -1586,10 +1560,9 @@ function MusterilerContent() {
               </div>
 
               {/* 1B. AKTİF İŞ AKIŞI LİSTESİ */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
-                    <ClipboardList className="h-4 w-4 text-blue-600" />
+              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+                  <div className="text-sm font-bold text-[#0f294a]">
                     Aktif İş Akışı Listesi ({activeCustomerSales.length})
                   </div>
                 </div>
@@ -1632,9 +1605,8 @@ function MusterilerContent() {
                               <button
                                 type="button"
                                 onClick={() => startEditWorkflow(s)}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-700 transition hover:bg-blue-600 hover:text-white"
+                                className="inline-flex h-8 cursor-pointer items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-[#0f294a] transition hover:bg-[#0f294a] hover:text-white"
                               >
-                                <Pencil className="h-3.5 w-3.5" />
                                 Düzenle
                               </button>
                             )}
@@ -1719,9 +1691,8 @@ function MusterilerContent() {
                                 type="button"
                                 disabled={workflowSaving}
                                 onClick={() => saveWorkflowSteps(s)}
-                                className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                                className="inline-flex h-8 cursor-pointer items-center rounded-md bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                               >
-                                <Save className="h-3.5 w-3.5" />
                                 {workflowSaving ? "Kaydediliyor..." : "Kaydet"}
                               </button>
                             </div>
@@ -1734,10 +1705,9 @@ function MusterilerContent() {
               </div>
 
               {/* 2. CARİ HESAP DÖKÜMÜ (Borç / Alacak / Yürüyen Bakiye + TOPLAM) */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
-                    <Wallet className="h-4 w-4 text-emerald-600" />
+              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+                  <div className="text-sm font-bold text-[#0f294a]">
                     Cari Hesap Dökümü ({ledgerData.rows.length})
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1778,16 +1748,16 @@ function MusterilerContent() {
                         w.focus();
                         w.print();
                       }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                     >
-                      <Printer className="h-3.5 w-3.5" /> Yazdır
+                      Yazdır
                     </button>
                     <button
                       type="button"
                       onClick={() => openCollectionModal()}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                      className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors"
                     >
-                      <Wallet className="h-3.5 w-3.5" /> Tahsilat Al
+                      Tahsilat Al
                     </button>
                   </div>
                 </div>
@@ -1892,10 +1862,9 @@ function MusterilerContent() {
               </div>
 
               {/* 3. İŞLERİ & SATIŞLARI */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-5 py-3.5">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0f294a]">
-                    <Briefcase className="h-4 w-4 text-blue-600" />
+              <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5">
+                  <div className="text-sm font-bold text-[#0f294a]">
                     İşleri &amp; Satışları ({customerSales.length})
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1936,15 +1905,15 @@ function MusterilerContent() {
                         w.focus();
                         w.print();
                       }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                     >
-                      <Printer className="h-3.5 w-3.5" /> Yazdır
+                      Yazdır
                     </button>
                     <Link
                       href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 transition-colors"
+                      className="inline-flex h-8 items-center rounded-md bg-[#0f294a] px-3 text-xs font-semibold text-white hover:bg-[#1a3a63] transition-colors"
                     >
-                      <Plus className="h-3.5 w-3.5" /> Yeni İş Başlat
+                      + Yeni İş Başlat
                     </Link>
                   </div>
                 </div>
@@ -1952,15 +1921,15 @@ function MusterilerContent() {
                 <div className="p-5">
                   <>
                     {customerSales.length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center">
+                      <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center">
                         <p className="text-sm text-slate-500">
                           Bu müşteriye ait henüz bir iş veya satış kaydı bulunmuyor.
                         </p>
                         <Link
                           href={`/satislar?yeni=1&customerId=${selectedCustomer.id}`}
-                          className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700"
+                          className="mt-3 inline-flex h-9 items-center rounded-lg bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1a3a63]"
                         >
-                          <Plus className="h-4 w-4" /> İlk İşi Başlat
+                          + İlk İşi Başlat
                         </Link>
                       </div>
                     ) : (
@@ -2204,9 +2173,8 @@ function MusterilerContent() {
                 <button
                   type="submit"
                   disabled={collectionSaving}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                  className="inline-flex h-10 items-center rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                 >
-                  <Wallet className="h-4 w-4" />
                   {collectionSaving ? "Kaydediliyor..." : "Tahsilatı Kaydet"}
                 </button>
               </div>

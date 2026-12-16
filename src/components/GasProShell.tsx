@@ -4,25 +4,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle,
-  BarChart3,
-  BookOpen,
-  Briefcase,
-  Building2,
   ChevronDown,
   ChevronRight,
-  FileSpreadsheet,
-  Flame,
-  HelpCircle,
-  Landmark,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Package,
-  Printer,
-  Search,
-  User,
-  Users,
   X,
 } from "lucide-react";
 import {
@@ -44,53 +27,6 @@ interface SearchResult {
   companies?: CompanyRecord[];
   accounts: AccountItem[];
 }
-
-const NAV_ICONS: Record<string, React.ReactNode> = {
-  "ana-sayfa": <LayoutDashboard className="h-4 w-4 shrink-0" />,
-  musteriler: <Users className="h-4 w-4 shrink-0" />,
-  satislar: <Briefcase className="h-4 w-4 shrink-0" />,
-  stoklar: <Package className="h-4 w-4 shrink-0" />,
-  hesaplar: <Landmark className="h-4 w-4 shrink-0" />,
-  firmalar: <Building2 className="h-4 w-4 shrink-0" />,
-  kataloglar: <BookOpen className="h-4 w-4 shrink-0" />,
-  raporlar: <BarChart3 className="h-4 w-4 shrink-0" />,
-  yardim: <HelpCircle className="h-4 w-4 shrink-0" />,
-};
-
-const ICON_PALETTE: Array<{ idle: string; active: string }> = [
-  {
-    idle: "bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/25 group-hover:bg-sky-500/30",
-    active: "bg-white/20 text-white ring-1 ring-white/30",
-  },
-  {
-    idle: "bg-indigo-500/25 text-indigo-300 ring-1 ring-indigo-400/25 group-hover:bg-indigo-500/35",
-    active: "bg-white/20 text-white ring-1 ring-white/30",
-  },
-  {
-    idle: "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/25 group-hover:bg-emerald-500/30",
-    active: "bg-emerald-400/30 text-white ring-1 ring-emerald-200/40",
-  },
-  {
-    idle: "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/25 group-hover:bg-amber-500/30",
-    active: "bg-amber-400/30 text-white ring-1 ring-amber-200/40",
-  },
-  {
-    idle: "bg-teal-500/20 text-teal-300 ring-1 ring-teal-400/25 group-hover:bg-teal-500/30",
-    active: "bg-teal-400/30 text-white ring-1 ring-teal-200/40",
-  },
-  {
-    idle: "bg-violet-500/25 text-violet-300 ring-1 ring-violet-400/25 group-hover:bg-violet-500/35",
-    active: "bg-violet-400/30 text-white ring-1 ring-violet-200/40",
-  },
-  {
-    idle: "bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/25 group-hover:bg-rose-500/30",
-    active: "bg-rose-400/30 text-white ring-1 ring-rose-200/40",
-  },
-  {
-    idle: "bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/25 group-hover:bg-cyan-500/30",
-    active: "bg-cyan-400/30 text-white ring-1 ring-cyan-200/40",
-  },
-];
 
 /** Paths that several top-level menus point into; they must not light up an unrelated parent. */
 const SHARED_PATHS = ["/raporlar", "/ayarlar"];
@@ -199,7 +135,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-sm font-medium text-blue-900 shadow-lg"
+            className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 shadow-sm"
           >
             <span className="break-words">{toast}</span>
             <button
@@ -308,22 +244,19 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
     .sort((a, b) => stepRank(a.stageKey) - stepRank(b.stageKey));
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-gradient-to-b from-[#162544] via-[#1b2f56] to-[#13203b] text-slate-100 select-none border-r border-blue-950/60 shadow-lg">
+    <div className="flex h-full flex-col bg-[#0f294a] text-slate-100 select-none border-r border-[#0a1d36]">
       {/* Brand Header */}
       <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
         <Link
           href="/"
-          className="flex items-center gap-3"
+          className="flex items-center"
           onClick={() => setMobileMenuOpen(false)}
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-blue-950/40 ring-1 ring-white/20">
-            <Flame className="h-5 w-5" />
-          </span>
           <div>
             <div className="text-sm font-bold tracking-tight text-white leading-tight">
               Boğaziçi Doğalgaz
             </div>
-            <div className="text-[11px] font-medium text-sky-200/80">
+            <div className="text-[11px] font-medium text-slate-300">
               İş Takip &amp; Muhasebe
             </div>
           </div>
@@ -332,47 +265,35 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           aria-label="Menüyü kapat"
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
+          className="rounded p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
         >
           <X className="h-5 w-5" />
         </button>
       </div>
 
       {/* Legacy menu.aspx 1:1 expandable navigation */}
-      <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        {MAIN_NAV_ITEMS.map((item, index) => {
+      <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
+        {MAIN_NAV_ITEMS.map((item) => {
           const isActive = isNavItemActive(item, pathname);
           const showBadge = item.badgeKey === "activeSales";
-          const iconBadge = ICON_PALETTE[index % ICON_PALETTE.length];
           const hasChildren = !!item.children && item.children.length > 0;
           const isOpen = hasChildren ? (expanded[item.id] ?? isActive) : false;
 
-          const rowClass = `group flex w-full items-center justify-between gap-1 rounded-xl text-sm font-semibold transition-all ${
+          const rowClass = `flex w-full items-center justify-between gap-1 rounded-md text-sm font-semibold transition-colors ${
             isActive
-              ? "bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-950/35 ring-1 ring-sky-300/35"
+              ? "bg-[#1e3a5f] text-white border-l-2 border-sky-400"
               : "text-slate-200 hover:bg-white/10 hover:text-white"
           }`;
 
-          const labelContent = (
-            <>
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                  isActive ? iconBadge.active : iconBadge.idle
-                }`}
-              >
-                {NAV_ICONS[item.id]}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </>
-          );
+          const labelContent = <span className="truncate">{item.label}</span>;
 
           const badge = showBadge ? (
             <span
               suppressHydrationWarning
-              className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${
+              className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-bold ${
                 isActive
-                  ? "bg-white/25 text-white ring-1 ring-white/30"
-                  : "bg-sky-400/20 text-sky-200 ring-1 ring-sky-300/30"
+                  ? "bg-white/20 text-white"
+                  : "bg-white/10 text-slate-200"
               }`}
             >
               {activeSalesCount}
@@ -386,16 +307,16 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={isActive ? "page" : undefined}
-                className={`${rowClass} px-3 py-2.5`}
+                className={`${rowClass} px-3 py-2`}
               >
-                <span className="flex min-w-0 items-center gap-3">{labelContent}</span>
+                <span className="flex min-w-0 items-center">{labelContent}</span>
                 {badge}
               </Link>
             );
           }
 
           return (
-            <div key={item.id} className="space-y-1">
+            <div key={item.id} className="space-y-0.5">
               <div className={rowClass}>
                 <Link
                   href={item.href}
@@ -404,7 +325,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                     setMobileMenuOpen(false);
                   }}
                   aria-current={isActive ? "page" : undefined}
-                  className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                  className="flex min-w-0 flex-1 items-center py-2 pl-3"
                 >
                   {labelContent}
                 </Link>
@@ -415,10 +336,10 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                     onClick={() => toggleExpanded(item.id, isOpen)}
                     aria-expanded={isOpen}
                     aria-label={`${item.label} alt menüsünü ${isOpen ? "kapat" : "aç"}`}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-white/15"
+                    className="flex h-7 w-7 items-center justify-center rounded hover:bg-white/15"
                   >
                     {isOpen ? (
-                      <ChevronDown className="h-4 w-4 text-sky-200" />
+                      <ChevronDown className="h-4 w-4 text-slate-200" />
                     ) : (
                       <ChevronRight className="h-4 w-4 text-slate-300" />
                     )}
@@ -427,7 +348,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               </div>
 
               {isOpen && (
-                <div className="ml-5 max-h-96 space-y-0.5 overflow-y-auto border-l border-white/15 pl-3 pt-0.5 pr-1">
+                <div className="ml-3 max-h-96 space-y-0.5 overflow-y-auto border-l border-white/15 pl-3 pt-0.5 pr-1">
                   {item.children!.map((sub) => {
                     if (sub.slot === "sale-steps") {
                       return sidebarSteps.map((st) => {
@@ -439,16 +360,16 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                             href={`/satislar?agac=${st.stageKey}`}
                             onClick={() => setMobileMenuOpen(false)}
                             title={st.label}
-                            className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                            className={`flex items-center justify-between gap-2 rounded px-2.5 py-1.5 text-xs transition-colors ${
                               subActive
-                                ? "bg-sky-500/25 font-semibold text-white ring-1 ring-sky-300/30"
-                                : "text-sky-100/80 hover:bg-white/10 hover:text-white"
+                                ? "bg-[#1e3a5f] font-semibold text-white"
+                                : "text-slate-300 hover:bg-white/10 hover:text-white"
                             }`}
                           >
                             <span className="truncate">{st.label}</span>
                             <span
                               suppressHydrationWarning
-                              className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-200"
+                              className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-slate-200"
                             >
                               {st.count}
                             </span>
@@ -463,9 +384,9 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                         href={sub.href}
                         onClick={() => setMobileMenuOpen(false)}
                         aria-current={subActive ? "page" : undefined}
-                        className={`block rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                        className={`block rounded px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                           subActive
-                            ? "bg-sky-500/25 text-white ring-1 ring-sky-300/30"
+                            ? "bg-[#1e3a5f] text-white"
                             : "text-slate-300 hover:bg-white/10 hover:text-white"
                         }`}
                       >
@@ -481,15 +402,15 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* Bottom Status Bar */}
-      <div className="flex items-center gap-2 border-t border-white/10 bg-black/15 px-5 py-3.5 text-xs font-medium text-sky-100/80">
-        <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
+      <div className="flex items-center gap-2 border-t border-white/10 bg-[#0a1d36] px-5 py-3 text-xs font-medium text-slate-300">
+        <span className="h-2 w-2 rounded-full bg-emerald-500" />
         <span>AES-256 Şifreli • Çevrimiçi</span>
       </div>
     </div>
   );
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#edf2f8] text-slate-900">
+    <div className="flex h-screen overflow-hidden bg-slate-100 text-slate-900">
       {/* Desktop Left Sidebar */}
       {sidebarOpen && (
         <aside className="hidden lg:block w-64 shrink-0 print:hidden">
@@ -506,10 +427,10 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
           className="fixed inset-0 z-50 flex lg:hidden"
         >
           <div
-            className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-900/40"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[85vw] shadow-2xl">
+          <aside className="relative z-10 w-64 max-w-[85vw] shadow-lg">
             {sidebarContent}
           </aside>
         </div>
@@ -518,8 +439,8 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       {/* Right Main Area */}
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Top Header Bar */}
-        <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-200/90 bg-white/95 backdrop-blur-xs px-4 sm:px-6 shadow-2xs print:hidden">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-300 bg-white px-4 sm:px-6 print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -528,12 +449,11 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               }}
               title="Menüyü Aç / Kapat"
               aria-label="Menüyü aç veya kapat"
-              className="rounded-xl p-2 text-slate-600 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+              className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              <Menu className="h-5 w-5" />
+              Menü
             </button>
-            <span className="inline-flex items-center gap-2 truncate rounded-xl bg-gradient-to-r from-[#16325c] to-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs sm:text-sm">
-              <Flame className="h-4 w-4 shrink-0 text-sky-300" />
+            <span className="inline-flex items-center truncate rounded-md bg-[#0f294a] px-3 py-1.5 text-xs font-bold text-white sm:text-sm">
               <span className="truncate">Boğaziçi Doğalgaz</span>
             </span>
           </div>
@@ -544,7 +464,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               value={searchMode}
               onChange={(e) => setSearchMode(e.target.value)}
               aria-label="Arama kategorisi"
-              className="h-10 rounded-xl border border-slate-200 bg-slate-50/90 px-3 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:bg-white focus:outline-none"
+              className="h-9 rounded-md border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 focus:border-[#0f294a] focus:bg-white focus:outline-none"
             >
               {SEARCH_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -559,16 +479,16 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                 onChange={(e) => setSearchText(e.target.value)}
                 aria-label="Arama ifadesi"
                 placeholder="Müşteri, abone no, telefon ara..."
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/90 pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+                className="h-9 w-full rounded-md border border-slate-300 bg-white pl-3 pr-14 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f294a] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={searching}
                 title="Ara"
                 aria-label="Ara"
-                className="absolute right-1.5 top-1.5 flex h-7 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs hover:bg-blue-700 disabled:opacity-60 transition-colors"
+                className="absolute right-1 top-1 flex h-7 items-center justify-center rounded bg-[#0f294a] px-2.5 text-xs font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60 transition-colors"
               >
-                <Search className="h-4 w-4" />
+                Ara
               </button>
             </div>
           </form>
@@ -581,9 +501,9 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               title="Ara"
               aria-label={mobileSearchOpen ? "Arama çubuğunu kapat" : "Arama çubuğunu aç"}
               aria-expanded={mobileSearchOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 sm:hidden"
+              className="flex h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:hidden"
             >
-              {mobileSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+              {mobileSearchOpen ? <X className="h-4 w-4" /> : "Ara"}
             </button>
             <button
               type="button"
@@ -594,32 +514,29 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               }}
               title="Excel'e Çıkar"
               aria-label="Excel'e çıkar"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-200/80 bg-emerald-50/60 text-emerald-700 hover:bg-emerald-100 hover:border-emerald-300 transition-colors"
+              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              <FileSpreadsheet className="h-4 w-4" />
+              Excel
             </button>
             <button
               type="button"
               onClick={() => window.print()}
               title="Yazdır / PDF"
               aria-label="Yazdır veya PDF"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+              className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              <Printer className="h-4 w-4" />
+              Yazdır
             </button>
 
-            <div className="ml-1 flex items-center gap-2 rounded-xl border border-slate-200/90 bg-slate-50/90 py-1 pl-1.5 pr-3 text-xs font-semibold text-slate-700">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-2xs">
-                <User className="h-3.5 w-3.5" />
-              </span>
+            <div className="ml-1 flex items-center gap-2 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
               <span className="hidden md:inline max-w-[140px] truncate text-slate-800">
                 {currentUser?.fullName || currentUser?.username || "Kullanıcı"}
               </span>
               <span
-                className={`hidden sm:inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                className={`hidden sm:inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold ${
                   currentUser?.role === "ADMIN"
-                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-2xs"
-                    : "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200"
+                    ? "bg-[#0f294a] text-white"
+                    : "bg-slate-200 text-slate-800"
                 }`}
               >
                 {currentUser?.role === "ADMIN" ? "Yönetici" : "Kullanıcı"}
@@ -632,10 +549,9 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               disabled={loggingOut}
               title="Çıkış Yap"
               aria-label="Çıkış Yap"
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 hover:text-rose-800 disabled:opacity-60"
+              className="inline-flex h-9 items-center rounded-md border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 hover:text-rose-800 disabled:opacity-60"
             >
-              <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline">Çıkış Yap</span>
+              Çıkış Yap
             </button>
           </div>
         </header>
@@ -644,13 +560,13 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
         {mobileSearchOpen && (
           <form
             onSubmit={runTopSearch}
-            className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-3 sm:hidden print:hidden"
+            className="flex items-center gap-2 border-b border-slate-300 bg-white px-4 py-3 sm:hidden print:hidden"
           >
             <select
               value={searchMode}
               onChange={(e) => setSearchMode(e.target.value)}
               aria-label="Arama kategorisi"
-              className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 focus:border-blue-500 focus:bg-white focus:outline-none"
+              className="h-9 rounded-md border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 focus:border-[#0f294a] focus:bg-white focus:outline-none"
             >
               {SEARCH_OPTIONS.map((opt) => (
                 <option key={opt.code} value={opt.code}>
@@ -666,23 +582,23 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                 aria-label="Arama ifadesi"
                 placeholder="Müşteri, abone no, telefon ara..."
                 autoFocus
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+                className="h-9 w-full rounded-md border border-slate-300 bg-white pl-3 pr-14 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f294a] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={searching}
                 title="Ara"
                 aria-label="Ara"
-                className="absolute right-1.5 top-1.5 flex h-7 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs hover:bg-blue-700 disabled:opacity-60"
+                className="absolute right-1 top-1 flex h-7 items-center justify-center rounded bg-[#0f294a] px-2.5 text-xs font-semibold text-white hover:bg-[#1e3a5f] disabled:opacity-60"
               >
-                <Search className="h-4 w-4" />
+                Ara
               </button>
             </div>
           </form>
         )}
 
         {/* Main Scrollable Content */}
-        <main className="flex-1 overflow-y-auto bg-[#edf2f8] p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto bg-slate-100 p-4 sm:p-6">
           <div className="mx-auto max-w-[1440px]">{children}</div>
         </main>
       </div>
@@ -690,17 +606,17 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       {/* Global Search Results Modal */}
       {searchResult && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           onClick={() => setSearchResult(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="search-modal-title"
-            className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+            className="w-full max-w-3xl rounded-md border border-slate-300 bg-white shadow-md overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-4">
+            <div className="flex items-center justify-between border-b border-slate-300 bg-slate-50 px-5 py-3.5">
               <h2 id="search-modal-title" className="text-sm font-bold text-slate-900">
                 Arama Sonuçları — &ldquo;{searchResult.q}&rdquo; (
                 {SEARCH_OPTIONS.find((o) => o.code === searchResult.mode)?.label})
@@ -709,9 +625,9 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => setSearchResult(null)}
                 aria-label="Arama sonuçlarını kapat"
-                className="rounded-lg p-1 text-slate-500 hover:bg-white hover:text-slate-900"
+                className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
             <div className="max-h-[70vh] overflow-y-auto p-5 space-y-5 text-sm">
@@ -719,10 +635,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
               searchResult.sales.length === 0 &&
               (searchResult.companies || []).length === 0 &&
               searchResult.accounts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-                    <AlertTriangle className="h-6 w-6" />
-                  </span>
+                <div className="flex flex-col items-center justify-center py-10 text-center space-y-2.5">
                   <div className="text-base font-bold text-slate-900">
                     Aradığınız kayıt sistemde bulunamadı.
                   </div>
@@ -733,7 +646,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setSearchResult(null)}
-                    className="mt-2 rounded-xl bg-[#0f294a] px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="mt-2 rounded-md bg-[#0f294a] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1e3a5f]"
                   >
                     Kapat
                   </button>
@@ -929,7 +842,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       {/* Global Delete Confirmation Modal */}
       {confirmDialog && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4"
           onClick={() => {
             if (!deleting) closeConfirm();
           }}
@@ -938,29 +851,24 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-modal-title"
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-md border border-slate-300 bg-white shadow-md overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-3 border-b border-slate-100 bg-rose-50/80 px-5 py-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-                <AlertTriangle className="h-5 w-5" />
-              </span>
-              <div>
-                <h2 id="confirm-modal-title" className="text-base font-bold text-slate-900">
-                  {confirmDialog.title}
-                </h2>
-                <p className="text-xs text-rose-700">Bu işlem geri alınamaz</p>
-              </div>
+            <div className="border-b border-slate-300 bg-rose-50 px-5 py-3.5">
+              <h2 id="confirm-modal-title" className="text-base font-bold text-slate-900">
+                {confirmDialog.title}
+              </h2>
+              <p className="text-xs font-medium text-rose-700">Bu işlem geri alınamaz</p>
             </div>
             <div className="px-5 py-4 text-sm text-slate-700">
               {confirmDialog.message}
             </div>
-            <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50 px-5 py-3.5">
+            <div className="flex items-center justify-end gap-2.5 border-t border-slate-300 bg-slate-50 px-5 py-3">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={closeConfirm}
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
               >
                 İptal
               </button>
@@ -976,7 +884,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
                     closeConfirm();
                   }
                 }}
-                className="rounded-xl bg-rose-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-rose-700 disabled:opacity-50"
+                className="rounded-md bg-rose-600 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
               >
                 {deleting ? "Siliniyor..." : "Sil"}
               </button>
@@ -990,14 +898,14 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-blue-200 bg-white px-4 py-3 text-sm font-medium text-blue-900 shadow-lg"
+          className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-md border border-slate-300 bg-white px-4 py-3 text-sm font-medium text-slate-900 shadow-sm"
         >
           <span className="break-words">{toast}</span>
           <button
             type="button"
             onClick={dismissToast}
             aria-label="Bildirimi kapat"
-            className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="shrink-0 rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
           >
             <X className="h-4 w-4" />
           </button>

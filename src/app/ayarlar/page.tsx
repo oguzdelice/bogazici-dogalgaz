@@ -2,26 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  CheckCircle2,
-  ClipboardList,
-  Edit3,
-  KeyRound,
-  Layers,
-  Loader2,
-  Plus,
-  Power,
-  Save,
-  Settings,
-  Shield,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Loader2, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import {
   getStepsForSaleCode,
@@ -137,8 +118,7 @@ function PasswordTab() {
           </div>
         )}
         {success && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
             Şifreniz güncellendi.
           </div>
         )}
@@ -188,9 +168,9 @@ function PasswordTab() {
         <button
           type="submit"
           disabled={busy}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
+          className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0f294a] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#173a66] disabled:opacity-60"
         >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           Şifreyi Güncelle
         </button>
       </form>
@@ -431,12 +411,9 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
       {/* Add User Form */}
       <form
         onSubmit={handleCreateUser}
-        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5"
+        className="rounded-lg border border-slate-200 bg-slate-50 p-5"
       >
-        <div className="mb-4 flex items-center gap-2">
-          <UserPlus className="h-4 w-4 text-blue-600" />
-          <h3 className="text-sm font-bold text-slate-900">Yeni Kullanıcı Ekle</h3>
-        </div>
+        <h3 className="mb-4 text-sm font-bold text-slate-900">Yeni Kullanıcı Ekle</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <input
             required
@@ -471,9 +448,9 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#173a66] disabled:opacity-60"
           >
-            {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            {creating && <Loader2 className="h-4 w-4 animate-spin" />}
             Kullanıcı Ekle
           </button>
         </div>
@@ -516,22 +493,21 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${
                           u.role === "ADMIN"
-                            ? "bg-indigo-50 text-indigo-700"
+                            ? "border border-slate-300 bg-slate-100 text-slate-800"
                             : "bg-slate-100 text-slate-700"
                         }`}
                       >
-                        {u.role === "ADMIN" && <Shield className="h-3 w-3" />}
                         {u.role === "ADMIN" ? "Yönetici" : "Kullanıcı"}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${
                           u.active
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700"
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : "border border-rose-200 bg-rose-50 text-rose-700"
                         }`}
                       >
                         {u.active ? "Aktif" : "Pasif"}
@@ -548,22 +524,20 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
                             setResetTarget(u);
                             setResetPassword("");
                           }}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-200"
+                          className="inline-flex h-7 items-center rounded border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                         >
-                          <KeyRound className="h-3.5 w-3.5" />
                           Şifre Sıfırla
                         </button>
                         <button
                           type="button"
                           disabled={isSelf || togglingId === u.id}
                           onClick={() => handleToggleActive(u)}
-                          className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                          className={`inline-flex h-7 items-center rounded border px-2.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
                             u.active
-                              ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
-                              : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                           }`}
                         >
-                          <Power className="h-3.5 w-3.5" />
                           {u.active ? "Pasif Yap" : "Aktif Yap"}
                         </button>
                       </div>
@@ -738,9 +712,8 @@ function CatalogsTab() {
         <button
           type="submit"
           disabled={adding}
-          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
+          className="inline-flex h-10 items-center justify-center rounded-md bg-[#0f294a] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#173a66] disabled:opacity-60"
         >
-          <Plus className="h-4 w-4" />
           Ekle
         </button>
       </form>
@@ -773,9 +746,9 @@ function CatalogsTab() {
                       onClick={() => handleDelete(item.id, item.name)}
                       aria-label={`${item.name} tanımını sil`}
                       title="Sil"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      className="inline-flex h-7 items-center rounded border border-slate-200 px-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      Sil
                     </button>
                   </td>
                 </tr>
@@ -1022,7 +995,7 @@ function JobCodesWorkflowTab() {
     <div className="space-y-6 p-5 sm:p-6">
       <form
         onSubmit={handleSave}
-        className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/40 via-white to-slate-50/60 p-5 space-y-4"
+        className="rounded-lg border border-slate-200 bg-slate-50 p-5 space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -1083,10 +1056,9 @@ function JobCodesWorkflowTab() {
                 key={`${st.stageKey}-${st.label}`}
                 type="button"
                 onClick={() => addStandardStep(st)}
-                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                className="inline-flex items-center rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
               >
-                <Plus className="h-3 w-3" />
-                {st.label}
+                + {st.label}
               </button>
             ))}
           </div>
@@ -1111,10 +1083,9 @@ function JobCodesWorkflowTab() {
           <button
             type="button"
             onClick={addCustomStep}
-            className="inline-flex h-9 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+            className="inline-flex h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Özel Adım Ekle
+            + Özel Adım Ekle
           </button>
         </div>
 
@@ -1149,18 +1120,18 @@ function JobCodesWorkflowTab() {
                       onClick={() => moveStep(idx, -1)}
                       disabled={idx === 0}
                       aria-label="Yukarı taşı"
-                      className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-200 disabled:opacity-30"
                     >
-                      <ArrowUp className="h-3.5 w-3.5" />
+                      ↑
                     </button>
                     <button
                       type="button"
                       onClick={() => moveStep(idx, 1)}
                       disabled={idx === stepList.length - 1}
                       aria-label="Aşağı taşı"
-                      className="rounded p-1 text-slate-500 hover:bg-slate-200 disabled:opacity-30"
+                      className="rounded px-1.5 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-200 disabled:opacity-30"
                     >
-                      <ArrowDown className="h-3.5 w-3.5" />
+                      ↓
                     </button>
                     <button
                       type="button"
@@ -1181,9 +1152,9 @@ function JobCodesWorkflowTab() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-2 rounded-md bg-[#0f294a] px-5 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
           >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {editingId ? "Değişiklikleri Kaydet" : "İş Kodunu Kaydet"}
           </button>
         </div>
@@ -1194,7 +1165,7 @@ function JobCodesWorkflowTab() {
         <h3 className="text-sm font-bold text-slate-800">
           Tanımlı İş Kodları ve Adım Düzenleri ({jobCodes.length})
         </h3>
-        <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white overflow-hidden">
           {jobCodes.map((item) => (
             <div
               key={item.id}
@@ -1202,7 +1173,7 @@ function JobCodesWorkflowTab() {
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex rounded-lg bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-800">
+                  <span className="inline-flex rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-800">
                     Kod: {item.code}
                   </span>
                   <span className="text-sm font-bold text-slate-900">{item.title}</span>
@@ -1212,9 +1183,9 @@ function JobCodesWorkflowTab() {
                   {item.steps.map((s, idx) => (
                     <span
                       key={`${item.id}-${s.stageKey}-${idx}`}
-                      className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                      className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
                     >
-                      <span className="font-bold text-indigo-600">{idx + 1}.</span>
+                      <span className="font-bold text-[#0f294a]">{idx + 1}.</span>
                       {s.label}
                     </span>
                   ))}
@@ -1224,18 +1195,17 @@ function JobCodesWorkflowTab() {
                 <button
                   type="button"
                   onClick={() => startEdit(item)}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  className="inline-flex h-7 items-center rounded border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  <Edit3 className="h-3.5 w-3.5" />
                   Düzenle
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDeleteJobCode(item)}
                   aria-label={`Kod ${item.code} sil`}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  className="inline-flex h-7 items-center rounded border border-slate-200 px-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  Sil
                 </button>
               </div>
             </div>
@@ -1282,47 +1252,40 @@ function AyarlarContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3.5 rounded-2xl border border-indigo-100 border-l-4 border-l-indigo-600 bg-gradient-to-r from-indigo-50/80 to-white p-5 shadow-xs">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-slate-700 text-white shadow-sm">
-          <Settings className="h-6 w-6" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Ayarlar</h1>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {currentUser
-              ? `${currentUser.fullName} (@${currentUser.username}) • ${
-                  isAdmin ? "Yönetici" : "Kullanıcı"
-                }`
-              : "Hesap güvenliği, iş kodları ve temel sistem tanımları"}
-          </p>
-        </div>
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5">
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">Ayarlar</h1>
+        <p className="mt-0.5 text-sm text-slate-600">
+          {currentUser
+            ? `${currentUser.fullName} (@${currentUser.username}) • ${
+                isAdmin ? "Yönetici" : "Kullanıcı"
+              }`
+            : "Hesap güvenliği, iş kodları ve temel sistem tanımları"}
+        </p>
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/50 via-slate-50/60 to-white px-5 py-4 sm:px-6">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={() => selectTab("is-kodlari")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
               effectiveTab === "is-kodlari"
-                ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
-                : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+                ? "bg-[#0f294a] text-white"
+                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
             }`}
           >
-            <ClipboardList className="h-4 w-4" />
             İş Kodları &amp; İş Adımları
           </button>
 
           <button
             type="button"
             onClick={() => selectTab("sifre")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
               effectiveTab === "sifre"
-                ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
-                : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+                ? "bg-[#0f294a] text-white"
+                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
             }`}
           >
-            <KeyRound className="h-4 w-4" />
             Şifre Değiştirme
           </button>
 
@@ -1330,13 +1293,12 @@ function AyarlarContent() {
             <button
               type="button"
               onClick={() => selectTab("kullanicilar")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
+              className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
                 effectiveTab === "kullanicilar"
-                  ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
-                  : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+                  ? "bg-[#0f294a] text-white"
+                  : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
               }`}
             >
-              <Users className="h-4 w-4" />
               Kullanıcı Yönetimi
             </button>
           )}
@@ -1344,13 +1306,12 @@ function AyarlarContent() {
           <button
             type="button"
             onClick={() => selectTab("tanimlar")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
               effectiveTab === "tanimlar"
-                ? "bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-600/20"
-                : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-200 hover:bg-indigo-50/70 hover:text-indigo-700"
+                ? "bg-[#0f294a] text-white"
+                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-100"
             }`}
           >
-            <Layers className="h-4 w-4" />
             Temel Tanımlar
           </button>
         </div>

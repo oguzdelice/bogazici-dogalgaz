@@ -2,27 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  AlertTriangle,
-  ArrowDownLeft,
-  ArrowLeft,
-  ArrowUpRight,
-  Boxes,
-  Download,
-  Edit3,
-  Eye,
-  FileSpreadsheet,
-  FileText,
-  Minus,
-  Package,
-  Plus,
-  Printer,
-  Save,
-  Search,
-  Trash2,
-  TrendingUp,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Search, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import type { StockItem, StockVoucher } from "@/types/gaspro";
 
@@ -819,83 +799,75 @@ function StoklarContent() {
       {showStokMain && (
         <>
       {/* Page Header */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-amber-100 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm">
-            <Boxes className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">Stok &amp; Depo</h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Stok kartı tanımı, giriş/çıkış fişleri ve hareket raporları
-            </p>
-          </div>
+      <div className="flex flex-col gap-3 rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-[#0f294a]">Stok &amp; Depo</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Stok kartı tanımı, giriş/çıkış fişleri ve hareket raporları
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={openNewProductModal}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0f294a] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#173a66] transition-colors"
+            className="inline-flex h-9 items-center rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#173a66] transition-colors"
           >
-            <Plus className="h-4 w-4" /> Stok Kartı Tanımı
+            + Stok Kartı Tanımı
           </button>
           <button
             type="button"
             onClick={() => openMovementModal("Stok GİRİŞ Fişi")}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+            className="inline-flex h-9 items-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 transition-colors"
           >
-            <Plus className="h-4 w-4" /> Stok Girişi
+            + Stok Girişi
           </button>
           <button
             type="button"
             onClick={() => openMovementModal("Stok ÇIKIŞ Fişi")}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 text-sm font-semibold text-rose-700 shadow-xs hover:bg-rose-100 transition-colors"
+            className="inline-flex h-9 items-center rounded-md border border-rose-300 bg-rose-50 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
           >
-            <Minus className="h-4 w-4" /> Stok Çıkışı
+            - Stok Çıkışı
           </button>
         </div>
       </div>
 
       {/* Main Content Card with 3 Tabs */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
+      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
         {/* Tabs & Contextual Search Bar */}
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 lg:flex-row lg:items-center lg:justify-between lg:px-6">
+        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between lg:px-6">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => selectMainTab("kartlar")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "kartlar"
-                  ? "bg-[#0f294a] text-white shadow-xs"
+                  ? "bg-[#0f294a] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
               }`}
             >
-              <Package className="h-4 w-4" />
               Stok Kartları ({filteredStocks.length})
             </button>
             <button
               type="button"
               onClick={() => selectMainTab("rapor")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "rapor"
-                  ? "bg-[#0f294a] text-white shadow-xs"
+                  ? "bg-[#0f294a] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
               }`}
             >
-              <FileSpreadsheet className="h-4 w-4" />
               Stok Hareket Raporu ({filteredReportRows.length})
             </button>
             <button
               type="button"
               onClick={() => selectMainTab("fisler")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`inline-flex items-center rounded-md px-3.5 py-2 text-sm font-semibold transition-colors ${
                 activeTab === "fisler"
-                  ? "bg-[#0f294a] text-white shadow-xs"
+                  ? "bg-[#0f294a] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
               }`}
             >
-              <FileText className="h-4 w-4" />
               Stok Fişi Listesi ({vouchers.length})
             </button>
           </div>
@@ -916,7 +888,7 @@ function StoklarContent() {
                       ? "Ürün adı, kod veya grup ara..."
                       : "Fiş no, firma, ürün ara..."
                   }
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+                  className="h-9 w-full rounded-md border border-slate-300 bg-white pl-10 pr-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#0f294a] focus:outline-none"
                 />
               </div>
             </div>
@@ -926,9 +898,8 @@ function StoklarContent() {
             <button
               type="button"
               onClick={exportReportCsv}
-              className="inline-flex h-10 items-center gap-2 self-start rounded-xl border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors lg:self-auto"
+              className="inline-flex h-9 items-center self-start rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors lg:self-auto"
             >
-              <Download className="h-4 w-4" />
               Excel (CSV) İndir
             </button>
           )}
@@ -992,36 +963,36 @@ function StoklarContent() {
                                 onClick={() => openMovementModal("Stok GİRİŞ Fişi", s)}
                                 title="Stok Giriş (+)"
                                 aria-label={`${s.name} stok girişi`}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-50 px-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-emerald-200 bg-emerald-50 px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition-colors"
                               >
-                                <Plus className="h-3.5 w-3.5" />
+                                +
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openMovementModal("Stok ÇIKIŞ Fişi", s)}
                                 title="Stok Çıkış (-)"
                                 aria-label={`${s.name} stok çıkışı`}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-50 px-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-rose-200 bg-rose-50 px-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors"
                               >
-                                <Minus className="h-3.5 w-3.5" />
+                                -
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openEditProductModal(s)}
                                 title="Düzenle"
                                 aria-label={`${s.name} düzenle`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-slate-200 px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                               >
-                                <Edit3 className="h-4 w-4" />
+                                Düzenle
                               </button>
                               <button
                                 type="button"
                                 onClick={() => deleteStock(s)}
                                 title="Sil"
                                 aria-label={`${s.name} sil`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-slate-200 px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                Sil
                               </button>
                             </div>
                           </td>
@@ -1155,30 +1126,27 @@ function StoklarContent() {
 
             {/* 4 Report Summary Cards */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4">
-                <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
-                  <span>Toplam Giren Miktar</span>
-                  <ArrowDownLeft className="h-4 w-4 text-emerald-600" />
+              <div className="rounded-lg border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Toplam Giren Miktar
                 </div>
                 <div className="mt-1.5 text-2xl font-bold text-emerald-700">
                   +{reportSummary.totalInQty.toLocaleString("tr-TR")}
                 </div>
               </div>
 
-              <div className="rounded-xl border border-rose-200/80 bg-rose-50/50 p-4">
-                <div className="flex items-center justify-between text-xs font-semibold text-rose-800">
-                  <span>Toplam Çıkan Miktar</span>
-                  <ArrowUpRight className="h-4 w-4 text-rose-600" />
+              <div className="rounded-lg border border-slate-200 border-t-4 border-t-rose-600 bg-white p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Toplam Çıkan Miktar
                 </div>
                 <div className="mt-1.5 text-2xl font-bold text-rose-700">
                   -{reportSummary.totalOutQty.toLocaleString("tr-TR")}
                 </div>
               </div>
 
-              <div className="rounded-xl border border-blue-200/80 bg-blue-50/50 p-4">
-                <div className="flex items-center justify-between text-xs font-semibold text-blue-800">
-                  <span>Net Değişim</span>
-                  <Boxes className="h-4 w-4 text-blue-600" />
+              <div className="rounded-lg border border-slate-200 border-t-4 border-t-[#0f294a] bg-white p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Net Değişim
                 </div>
                 <div
                   className={`mt-1.5 text-2xl font-bold ${
@@ -1194,10 +1162,9 @@ function StoklarContent() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4">
-                <div className="flex items-center justify-between text-xs font-semibold text-amber-800">
-                  <span>Toplam Hareket Tutarı (₺)</span>
-                  <TrendingUp className="h-4 w-4 text-amber-600" />
+              <div className="rounded-lg border border-slate-200 border-t-4 border-t-amber-600 bg-white p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Toplam Hareket Tutarı (₺)
                 </div>
                 <div className="mt-1.5 text-2xl font-bold text-[#0f294a]">
                   {formatMoney(reportSummary.totalAmount)}
@@ -1248,12 +1215,12 @@ function StoklarContent() {
                             </td>
                             <td className="whitespace-nowrap px-4 py-3">
                               {isEntry ? (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                                  <ArrowDownLeft className="h-3.5 w-3.5" /> Giriş
+                                <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                  + Giriş
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                                  <ArrowUpRight className="h-3.5 w-3.5" /> Çıkış
+                                <span className="inline-flex items-center rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                                  - Çıkış
                                 </span>
                               )}
                             </td>
@@ -1361,12 +1328,12 @@ function StoklarContent() {
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5">
                             {isEntry ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                                <ArrowDownLeft className="h-3.5 w-3.5" /> Giriş
+                              <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                                + Giriş
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                                <ArrowUpRight className="h-3.5 w-3.5" /> Çıkış
+                              <span className="inline-flex items-center rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                                - Çıkış
                               </span>
                             )}
                           </td>
@@ -1398,18 +1365,18 @@ function StoklarContent() {
                                 onClick={() => setDetailVoucher(v)}
                                 title="Fiş Detayı"
                                 aria-label={`${formatVoucherNo(v)} detayını görüntüle`}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                               >
-                                <Eye className="h-3.5 w-3.5" /> Detay
+                                Detay
                               </button>
                               <button
                                 type="button"
                                 onClick={() => deleteVoucher(v)}
                                 title="Sil"
                                 aria-label={`${formatVoucherNo(v)} fişini sil`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                className="inline-flex h-7 items-center rounded border border-slate-200 px-2 text-xs font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                               >
-                                <Trash2 className="h-4 w-4" />
+                                Sil
                               </button>
                             </div>
                           </td>
@@ -1666,9 +1633,8 @@ function StoklarContent() {
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-blue-700 disabled:opacity-60"
+                    className="inline-flex h-9 items-center rounded-md bg-[#0f294a] px-5 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
                   >
-                    <Save className="h-4 w-4" />
                     {saving ? "Kaydediliyor..." : productForm.id ? "Güncelle" : "Kartı Kaydet"}
                   </button>
                 </div>
@@ -1684,26 +1650,26 @@ function StoklarContent() {
                     onClick={() =>
                       handleMovementStockChange(movementForm.stockId, "Stok GİRİŞ Fişi")
                     }
-                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                    className={`flex h-10 items-center justify-center rounded-md border text-sm font-semibold transition-colors ${
                       movementForm.fisTipi === "Stok GİRİŞ Fişi"
-                        ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                        ? "border-emerald-600 bg-emerald-50 text-emerald-800"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    <ArrowDownLeft className="h-4 w-4" /> Stok Girişi (+)
+                    Stok Girişi (+)
                   </button>
                   <button
                     type="button"
                     onClick={() =>
                       handleMovementStockChange(movementForm.stockId, "Stok ÇIKIŞ Fişi")
                     }
-                    className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                    className={`flex h-10 items-center justify-center rounded-md border text-sm font-semibold transition-colors ${
                       movementForm.fisTipi === "Stok ÇIKIŞ Fişi"
-                        ? "border-rose-500 bg-rose-50 text-rose-700"
+                        ? "border-rose-600 bg-rose-50 text-rose-800"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    <ArrowUpRight className="h-4 w-4" /> Stok Çıkışı (-)
+                    Stok Çıkışı (-)
                   </button>
                 </div>
 
@@ -1737,24 +1703,18 @@ function StoklarContent() {
                 </div>
 
                 {isSelectedOutOfStock && (
-                  <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-800">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <div>
-                      <div>Bu ürün stokta yok!</div>
-                      <div className="mt-0.5 font-normal text-rose-700">
-                        Mevcut stok 0 olduğu için stok çıkışı yapılamaz. Önce stok girişi yapınız.
-                      </div>
+                  <div className="rounded-md border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+                    <div>Bu ürün stokta yok!</div>
+                    <div className="mt-0.5 font-normal text-rose-700">
+                      Mevcut stok 0 olduğu için stok çıkışı yapılamaz. Önce stok girişi yapınız.
                     </div>
                   </div>
                 )}
 
                 {isInsufficientStock && selectedMovementStock && (
-                  <div className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-800">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-                    <div>
-                      Yetersiz stok! Mevcut stok: {selectedCurrentQty}{" "}
-                      {selectedMovementStock.unit}
-                    </div>
+                  <div className="rounded-md border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+                    Yetersiz stok! Mevcut stok: {selectedCurrentQty}{" "}
+                    {selectedMovementStock.unit}
                   </div>
                 )}
 
@@ -1875,13 +1835,12 @@ function StoklarContent() {
                       isSelectedOutOfStock ||
                       isInsufficientStock
                     }
-                    className={`inline-flex h-10 items-center gap-1.5 rounded-xl px-5 text-sm font-semibold text-white shadow-xs disabled:opacity-60 ${
+                    className={`inline-flex h-9 items-center rounded-md px-5 text-sm font-semibold text-white disabled:opacity-60 ${
                       movementForm.fisTipi === "Stok GİRİŞ Fişi"
-                        ? "bg-emerald-600 hover:bg-emerald-700"
-                        : "bg-rose-600 hover:bg-rose-700"
+                        ? "bg-emerald-700 hover:bg-emerald-800"
+                        : "bg-rose-700 hover:bg-rose-800"
                     }`}
                   >
-                    <Save className="h-4 w-4" />
                     {saving ? "İşleniyor..." : "Hareketi Kaydet"}
                   </button>
                 </div>
@@ -1906,41 +1865,26 @@ function StoklarContent() {
           </div>
           <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             {/* Detail Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-                    getVoucherDirection(detailVoucher.fisTipi) === "giris"
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-rose-100 text-rose-700"
-                  }`}
-                >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-[#0f294a]">
+                    Stok Fişi Detayı — {formatVoucherNo(detailVoucher)}
+                  </h2>
                   {getVoucherDirection(detailVoucher.fisTipi) === "giris" ? (
-                    <ArrowDownLeft className="h-5 w-5" />
+                    <span className="inline-flex items-center rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      + Giriş
+                    </span>
                   ) : (
-                    <ArrowUpRight className="h-5 w-5" />
+                    <span className="inline-flex items-center rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                      - Çıkış
+                    </span>
                   )}
                 </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-bold text-[#0f294a]">
-                      Stok Fişi Detayı — {formatVoucherNo(detailVoucher)}
-                    </h2>
-                    {getVoucherDirection(detailVoucher.fisTipi) === "giris" ? (
-                      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                        Giriş
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                        Çıkış
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {detailVoucher.fisTipi} • Tarih: {formatDateTR(detailVoucher.tarih)} • Depo:{" "}
-                    {detailVoucher.depo || "Merkez Depo"}
-                  </p>
-                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {detailVoucher.fisTipi} • Tarih: {formatDateTR(detailVoucher.tarih)} • Depo:{" "}
+                  {detailVoucher.depo || "Merkez Depo"}
+                </p>
               </div>
               <button
                 type="button"
@@ -2064,9 +2008,9 @@ function StoklarContent() {
               <button
                 type="button"
                 onClick={() => deleteVoucher(detailVoucher)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
+                className="inline-flex h-9 items-center rounded-md border border-rose-200 bg-rose-50 px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors"
               >
-                <Trash2 className="h-3.5 w-3.5" /> Fişi Sil
+                Fişi Sil
               </button>
               <div className="flex items-center gap-2">
                 <button
@@ -2105,9 +2049,9 @@ function StoklarContent() {
                     w.focus();
                     w.print();
                   }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors"
+                  className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                 >
-                  <Printer className="h-3.5 w-3.5" /> Yazdır
+                  Yazdır
                 </button>
                 <button
                   type="button"

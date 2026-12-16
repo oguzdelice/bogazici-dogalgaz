@@ -4,20 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
-  Banknote,
-  Calculator,
-  Check,
-  CheckCircle2,
-  ClipboardList,
-  FileText,
-  MapPin,
-  Package,
-  Phone,
-  Plus,
-  Printer,
-  Save,
   Trash2,
-  Wrench,
   X,
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
@@ -1729,14 +1716,12 @@ export function SaleDetailDrawer({
               Müşteri Detay Ekranı: {selectedCustomer.fullName}
             </span>
             {(selectedCustomer.mobile || selectedCustomer.phone) && (
-              <span className="inline-flex items-center gap-1">
-                <Phone className="h-3.5 w-3.5 text-slate-400" />
+              <span className="font-mono">
                 {selectedCustomer.mobile || selectedCustomer.phone}
               </span>
             )}
             {(selectedCustomer.neighborhood || selectedCustomer.address) && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
+              <span>
                 {[selectedCustomer.neighborhood, selectedCustomer.address].filter(Boolean).join(" — ")}
               </span>
             )}
@@ -1744,9 +1729,9 @@ export function SaleDetailDrawer({
         )}
       </div>
 
-      <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-xs">
+      <div className="flex w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
         {/* Top Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-900/20 bg-gradient-to-r from-[#16325c] to-[#1d4ed8] px-5 py-4 text-white sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#0f294a] px-5 py-4 text-white sm:px-6">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2
@@ -1760,19 +1745,19 @@ export function SaleDetailDrawer({
               {!isNew && (
                 <>
                   <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold shadow-xs ${
+                    className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold ${
                       allStepsCompleted
-                        ? "border-emerald-300 bg-emerald-500 text-white"
+                        ? "border-emerald-300 bg-emerald-600 text-white"
                         : currentStageDef.badgeClass
                     }`}
                   >
                     {allStepsCompleted ? "Tamamlandı" : currentStageDef.label}
                   </span>
-                  <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
+                  <span className="inline-flex items-center rounded-md border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
                     {paymentMethod}
                   </span>
                   {closed && (
-                    <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
+                    <span className="inline-flex items-center rounded-md border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">
                       Kapandı
                     </span>
                   )}
@@ -1780,7 +1765,7 @@ export function SaleDetailDrawer({
               )}
             </div>
             {!isNew && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-blue-100/90">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-200">
                 <span>
                   Tutar:{" "}
                   <strong className="text-white">
@@ -1815,50 +1800,43 @@ export function SaleDetailDrawer({
         </div>
 
         {/* 5 Net Adımlı Satış Prosedürü */}
-        <div className="flex gap-1.5 overflow-x-auto border-b border-blue-100 bg-gradient-to-r from-blue-50/70 via-slate-50 to-white px-5 py-2.5 sm:px-6">
+        <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5 sm:px-6">
           {(
             [
               {
                 id: "borclandirma_odeme",
                 label: "1. Borçlandırma & Ödeme",
-                icon: Banknote,
               },
               {
                 id: "usta",
                 label: "2. Usta Tanımlama",
-                icon: Wrench,
               },
               {
                 id: "malzeme",
                 label: `3. Malzemeler & Stok (${materials.length})`,
-                icon: Package,
               },
               {
                 id: "adimlar",
                 label: `4. Satış Adımları (${completedStepsCount}/${steps.length})`,
-                icon: ClipboardList,
               },
               {
                 id: "fatura",
                 label: "5. Fatura & PDF",
-                icon: FileText,
               },
             ] as const
           ).map((item) => {
-            const Icon = item.icon;
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-2 whitespace-nowrap rounded-xl border-b-2 px-3.5 py-2 text-sm font-semibold transition ${
+                className={`inline-flex items-center whitespace-nowrap rounded-md border px-3.5 py-2 text-sm font-semibold transition ${
                   active
-                    ? "border-blue-600 bg-blue-600 text-white shadow-xs"
-                    : "border-transparent bg-white/80 text-slate-600 hover:bg-blue-50 hover:text-blue-700"
+                    ? "border-[#0f294a] bg-[#0f294a] text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <Icon className="h-4 w-4" />
                 {item.label}
               </button>
             );
@@ -2004,8 +1982,7 @@ export function SaleDetailDrawer({
                       Senetli / Vadeli Satış
                     </span>
                     {hasDebitVoucher && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
                         Cariye borçlandırıldı
                       </span>
                     )}
@@ -2056,15 +2033,15 @@ export function SaleDetailDrawer({
 
                 {/* 3 Large Summary Cards */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
-                  <div className="rounded-2xl border border-blue-200/80 border-t-4 border-t-blue-600 bg-gradient-to-b from-blue-50/70 to-white p-4 shadow-xs">
-                    <div className="text-xs font-semibold text-blue-700">
+                  <div className="rounded-lg border border-slate-200 border-t-4 border-t-[#0f294a] bg-white p-4">
+                    <div className="text-xs font-semibold text-[#0f294a]">
                       Anlaşma Toplam Tutarı
                     </div>
                     <div className="mt-1 text-2xl font-bold text-[#0f294a]">
                       {effectiveTotalAmount.toLocaleString("tr-TR")} ₺
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-emerald-200 border-t-4 border-t-emerald-500 bg-gradient-to-b from-emerald-50/80 to-white p-4 shadow-xs">
+                  <div className="rounded-lg border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4">
                     <div className="text-xs font-semibold text-emerald-700">
                       Ödenen (Tahsil Edilen)
                     </div>
@@ -2073,12 +2050,12 @@ export function SaleDetailDrawer({
                     </div>
                   </div>
                   <div
-                    className={`rounded-2xl border border-t-4 p-4 shadow-xs ${
+                    className={`rounded-lg border border-t-4 bg-white p-4 ${
                       remainingAmount > 0
-                        ? "border-rose-200 border-t-rose-500 bg-gradient-to-b from-rose-50/80 to-white"
+                        ? "border-slate-200 border-t-rose-600"
                         : effectiveTotalAmount > 0
-                          ? "border-emerald-200 border-t-emerald-500 bg-gradient-to-b from-emerald-50/80 to-white"
-                          : "border-slate-200 border-t-slate-400 bg-slate-50/80"
+                          ? "border-slate-200 border-t-emerald-600"
+                          : "border-slate-200 border-t-slate-400"
                     }`}
                   >
                     <div
@@ -2108,7 +2085,7 @@ export function SaleDetailDrawer({
               </div>
 
               {/* Installment Plan (Senet / Taksit Planı — Peşinatsız, Esnek Tutarlı ve Doğrudan Tahsilatlı) */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
+              <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-[#0f294a]">
                     Taksit &amp; Senet Planı
@@ -2116,9 +2093,9 @@ export function SaleDetailDrawer({
                   <button
                     type="button"
                     onClick={addManualInstallmentRow}
-                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                    className="inline-flex h-8 items-center rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Manuel Satır Ekle
+                    + Manuel Satır Ekle
                   </button>
                 </div>
 
@@ -2180,9 +2157,9 @@ export function SaleDetailDrawer({
                     <button
                       type="button"
                       onClick={generateInstallments}
-                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#0f294a] px-3.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+                      className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f294a] px-3.5 text-sm font-semibold text-white transition hover:bg-[#1a3a63]"
                     >
-                      <Calculator className="h-4 w-4" /> Plan Oluştur
+                      Plan Oluştur
                     </button>
                   </div>
                 </div>
@@ -2294,9 +2271,8 @@ export function SaleDetailDrawer({
                                         ? `Tahsil tarihi: ${formatDateTR(p.odemeTarihi)}`
                                         : "Tahsil edildi"
                                     }
-                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                                    className="inline-flex items-center rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
                                   >
-                                    <Check className="h-3.5 w-3.5" />
                                     Tahsil Edildi
                                   </span>
                                 ) : (
@@ -2304,9 +2280,8 @@ export function SaleDetailDrawer({
                                     type="button"
                                     disabled={isBusy || p.tutar <= 0}
                                     onClick={() => handleCollectInstallment(idx)}
-                                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-50"
+                                    className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
                                   >
-                                    <Banknote className="h-3.5 w-3.5" />
                                     {isBusy ? "İşleniyor..." : "Tahsil Et"}
                                   </button>
                                 )}
@@ -2696,9 +2671,9 @@ export function SaleDetailDrawer({
                     <button
                       type="button"
                       onClick={addMaterial}
-                      className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+                      className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0f294a] px-3 text-sm font-semibold text-white transition hover:bg-[#1a3a63]"
                     >
-                      <Plus className="h-4 w-4" /> Ekle
+                      + Ekle
                     </button>
                   </div>
                 </div>
@@ -3047,13 +3022,12 @@ export function SaleDetailDrawer({
                         <button
                           type="button"
                           onClick={() => toggleStep(idx)}
-                          className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition ${
+                          className={`inline-flex h-9 items-center rounded-md px-3.5 text-xs font-semibold transition ${
                             st.tamamlandi
-                              ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                              : "border border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700"
+                              ? "bg-emerald-700 text-white hover:bg-emerald-800"
+                              : "border border-slate-300 bg-white text-slate-700 hover:border-[#0f294a] hover:text-[#0f294a]"
                           }`}
                         >
-                          <CheckCircle2 className="h-4 w-4" />
                           {st.tamamlandi ? "Tamamlandı" : "Tamamla"}
                         </button>
                         <div>
@@ -3115,7 +3089,7 @@ export function SaleDetailDrawer({
           {tab === "fatura" && (
             <div className="space-y-5">
               {/* Invoice Header & Customer Info Card */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
+              <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h3 className="text-sm font-bold text-[#0f294a]">
                     Fatura &amp; Müşteri Bilgileri
@@ -3123,9 +3097,8 @@ export function SaleDetailDrawer({
                   <button
                     type="button"
                     onClick={handlePrintInvoicePdf}
-                    className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-blue-700 hover:to-indigo-700"
+                    className="inline-flex h-10 items-center rounded-lg bg-[#0f294a] px-4 text-sm font-semibold text-white transition hover:bg-[#1a3a63]"
                   >
-                    <Printer className="h-4 w-4" />
                     PDF Fatura İndir / Yazdır
                   </button>
                 </div>
@@ -3351,9 +3324,8 @@ export function SaleDetailDrawer({
             type="button"
             disabled={saving}
             onClick={handleSaveAll}
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+            className="inline-flex h-10 cursor-pointer items-center rounded-lg bg-emerald-700 px-6 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
           >
-            <Save className="h-4 w-4" />
             {saving ? "Kaydediliyor..." : isNew ? "İşi Oluştur" : "Kaydet"}
           </button>
         </div>

@@ -3,25 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  BarChart3,
-  Building2,
-  CalendarRange,
-  FileSpreadsheet,
-  HardHat,
-  Landmark,
-  Loader2,
-  Package,
-  Printer,
-  Receipt,
-  RotateCcw,
-  Search,
-  ShoppingBag,
-  TrendingUp,
-  Truck,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import type { GasProData } from "@/types/gaspro";
 
@@ -112,21 +94,19 @@ interface ReportMeta {
   key: ReportKey;
   title: string;
   subtitle: string;
-  icon: React.ComponentType<{ className?: string }>;
-  accent: string;
 }
 
 const REPORTS: ReportMeta[] = [
-  { key: "kasa", title: "Günlük Kasa Raporu", subtitle: "Tahsilat, ödeme ve gider fişlerinin günlük kasa hareketleri", icon: Wallet, accent: "from-emerald-500 to-teal-600" },
-  { key: "nakit", title: "Nakit Akışı", subtitle: "Kasa, banka, alacak ve borç pozisyonu", icon: TrendingUp, accent: "from-sky-500 to-blue-600" },
-  { key: "satis", title: "Satış Raporu", subtitle: "Satış adetleri, ciro, tahsilat ve kalan bakiyeler", icon: ShoppingBag, accent: "from-violet-500 to-fuchsia-600" },
-  { key: "stok", title: "Günlük Stok Raporu", subtitle: "Stok miktarları, kritik seviyeler ve stok değeri", icon: Package, accent: "from-amber-500 to-orange-600" },
-  { key: "stok-sevk", title: "Stok Sevk Planı", subtitle: "Sevk bekleyen işler ve malzeme durumu", icon: Truck, accent: "from-orange-500 to-red-500" },
-  { key: "ceksenet", title: "Ödenmeyen Çek / Senet Vadeleri", subtitle: "Vadesi yaklaşan ve geçen çek/senetler", icon: Receipt, accent: "from-rose-500 to-pink-600" },
-  { key: "musteri-acik", title: "Müşteri Açık Hesaplar", subtitle: "Bakiyesi kapanmamış müşteri hesapları", icon: Users, accent: "from-indigo-500 to-violet-600" },
-  { key: "firma-acik", title: "Firma / Usta Açık Hesaplar", subtitle: "Firma ve usta cari bakiyeleri", icon: Building2, accent: "from-slate-600 to-slate-800" },
-  { key: "usta-plan", title: "Usta İş Planı", subtitle: "Ustalara atanmış açık işler ve terminler", icon: HardHat, accent: "from-yellow-500 to-amber-600" },
-  { key: "musteri", title: "Müşteri Raporu", subtitle: "Müşteri kartları, satış adetleri ve ciro", icon: Users, accent: "from-cyan-500 to-sky-600" },
+  { key: "kasa", title: "Günlük Kasa Raporu", subtitle: "Tahsilat, ödeme ve gider fişlerinin günlük kasa hareketleri" },
+  { key: "nakit", title: "Nakit Akışı", subtitle: "Kasa, banka, alacak ve borç pozisyonu" },
+  { key: "satis", title: "Satış Raporu", subtitle: "Satış adetleri, ciro, tahsilat ve kalan bakiyeler" },
+  { key: "stok", title: "Günlük Stok Raporu", subtitle: "Stok miktarları, kritik seviyeler ve stok değeri" },
+  { key: "stok-sevk", title: "Stok Sevk Planı", subtitle: "Sevk bekleyen işler ve malzeme durumu" },
+  { key: "ceksenet", title: "Ödenmeyen Çek / Senet Vadeleri", subtitle: "Vadesi yaklaşan ve geçen çek/senetler" },
+  { key: "musteri-acik", title: "Müşteri Açık Hesaplar", subtitle: "Bakiyesi kapanmamış müşteri hesapları" },
+  { key: "firma-acik", title: "Firma / Usta Açık Hesaplar", subtitle: "Firma ve usta cari bakiyeleri" },
+  { key: "usta-plan", title: "Usta İş Planı", subtitle: "Ustalara atanmış açık işler ve terminler" },
+  { key: "musteri", title: "Müşteri Raporu", subtitle: "Müşteri kartları, satış adetleri ve ciro" },
 ];
 
 const TONE_BADGE: Record<Tone, string> = {
@@ -686,31 +666,19 @@ function ReportsIndex() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-linear-to-r from-indigo-600 via-sky-600 to-cyan-500 p-6 text-white shadow-md">
-        <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20">
-            <BarChart3 className="h-6 w-6" />
-          </span>
-          <div>
-            <h1 className="text-xl font-bold">Raporlar</h1>
-            <p className="text-xs text-white/85">Kasa, satış, stok ve cari raporları — filtrele, yazdır, Excel&apos;e aktar</p>
-          </div>
-        </div>
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5">
+        <h1 className="text-xl font-bold text-slate-900">Raporlar</h1>
+        <p className="mt-0.5 text-xs text-slate-600">Kasa, satış, stok ve cari raporları — filtrele, yazdır, Excel&apos;e aktar</p>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {REPORTS.map((r) => (
           <Link
             key={r.key}
             href={`/raporlar?tur=${r.key}`}
-            className="group flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+            className="group block rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-[#0f294a] hover:bg-slate-50/50"
           >
-            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br ${r.accent} text-white`}>
-              <r.icon className="h-5 w-5" />
-            </span>
-            <div>
-              <div className="font-semibold text-slate-900 group-hover:text-sky-700">{r.title}</div>
-              <div className="text-xs text-slate-500">{r.subtitle}</div>
-            </div>
+            <div className="font-semibold text-slate-900 group-hover:text-[#0f294a]">{r.title}</div>
+            <div className="mt-1 text-xs text-slate-500">{r.subtitle}</div>
           </Link>
         ))}
       </div>
@@ -767,53 +735,46 @@ function ReportView({ meta }: { meta: ReportMeta }) {
     return () => registerHandlers({});
   }, [registerHandlers, handleExport]);
 
-  const Icon = meta.icon;
-
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className={`rounded-2xl bg-linear-to-r ${meta.accent} p-5 text-white shadow-md print:bg-none print:p-0 print:text-slate-900 print:shadow-none`}>
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 print:border-0 print:p-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 print:hidden">
-              <Icon className="h-6 w-6" />
-            </span>
-            <div>
-              <h1 className="text-xl font-bold">{meta.title}</h1>
-              <p className="text-xs text-white/85 print:text-slate-600">
-                {meta.subtitle}
-                {(startDate || endDate) && ` • ${formatDateTR(startDate) || "…"} – ${formatDateTR(endDate) || "…"}`}
-              </p>
-            </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">{meta.title}</h1>
+            <p className="mt-0.5 text-xs text-slate-600">
+              {meta.subtitle}
+              {(startDate || endDate) && ` • ${formatDateTR(startDate) || "…"} – ${formatDateTR(endDate) || "…"}`}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <button
               type="button"
               onClick={handleExport}
               disabled={!report}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-emerald-700 shadow-xs hover:bg-emerald-50 disabled:opacity-60"
+              className="inline-flex items-center rounded-md bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
             >
-              <FileSpreadsheet className="h-4 w-4" /> Excel / CSV
+              Excel / CSV
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3.5 py-2 text-sm font-semibold text-white hover:bg-white/25"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <Printer className="h-4 w-4" /> Yazdır
+              Yazdır
             </button>
           </div>
         </div>
       </div>
 
       {/* Report switcher */}
-      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-xs print:hidden">
+      <div className="flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white p-1 print:hidden">
         {REPORTS.map((r) => (
           <Link
             key={r.key}
             href={`/raporlar?tur=${r.key}`}
-            className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-              r.key === meta.key ? `bg-linear-to-r ${r.accent} text-white shadow-xs` : "text-slate-600 hover:bg-slate-50"
+            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+              r.key === meta.key ? "bg-[#0f294a] text-white" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
             {r.title}
@@ -822,7 +783,7 @@ function ReportView({ meta }: { meta: ReportMeta }) {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs print:hidden">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 print:hidden">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -830,18 +791,17 @@ function ReportView({ meta }: { meta: ReportMeta }) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Raporda ara..."
             aria-label="Raporda ara"
-            className="h-9 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none"
+            className="h-9 w-full rounded-md border border-slate-300 pl-9 pr-3 text-sm focus:border-[#0f294a] focus:outline-none"
           />
         </div>
         {report?.usesDate !== false && (
           <>
-            <CalendarRange className="h-4 w-4 text-slate-400" />
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
               aria-label="Başlangıç tarihi"
-              className="h-9 rounded-lg border border-slate-200 px-2 text-sm focus:border-sky-500 focus:outline-none"
+              className="h-9 rounded-md border border-slate-300 px-2 text-sm focus:border-[#0f294a] focus:outline-none"
             />
             <span className="text-xs text-slate-400">—</span>
             <input
@@ -849,9 +809,9 @@ function ReportView({ meta }: { meta: ReportMeta }) {
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               aria-label="Bitiş tarihi"
-              className="h-9 rounded-lg border border-slate-200 px-2 text-sm focus:border-sky-500 focus:outline-none"
+              className="h-9 rounded-md border border-slate-300 px-2 text-sm focus:border-[#0f294a] focus:outline-none"
             />
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
               {(
                 [
                   ["bugun", "Bugün"],
@@ -865,7 +825,7 @@ function ReportView({ meta }: { meta: ReportMeta }) {
                   key={k}
                   type="button"
                   onClick={() => setPreset(k)}
-                  className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-white hover:text-slate-900"
+                  className="rounded px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-white hover:text-slate-900"
                 >
                   {label}
                 </button>
@@ -881,22 +841,22 @@ function ReportView({ meta }: { meta: ReportMeta }) {
               setStartDate("");
               setEndDate("");
             }}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100"
+            className="inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Temizle
+            Temizle
           </button>
         )}
       </div>
 
       {loading && !data ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white p-10 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Rapor verileri yükleniyor...
         </div>
       ) : !report ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">Veri bulunamadı.</div>
+        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">Veri bulunamadı.</div>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full table-auto text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
                 <tr>
@@ -951,8 +911,8 @@ function ReportView({ meta }: { meta: ReportMeta }) {
               <Link href="/firmalar" className="hover:text-sky-700 hover:underline">
                 Firmalar
               </Link>
-              <Link href="/kasa" className="inline-flex items-center gap-1 hover:text-sky-700 hover:underline">
-                <Landmark className="h-3 w-3" /> Kasa
+              <Link href="/kasa" className="hover:text-[#0f294a] hover:underline">
+                Kasa
               </Link>
             </span>
           </div>

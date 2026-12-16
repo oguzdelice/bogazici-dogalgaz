@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { FileSpreadsheet, Printer, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 
 interface ReportsModuleProps {
@@ -1064,7 +1064,7 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
   return (
     <div className="space-y-4">
       {/* Header + Filters */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-bold text-slate-900">{title}</h1>
@@ -1079,16 +1079,16 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
                 exportRowsToCsv(`bogazici-dogalgaz-${slug}`, report.headers, report.rows);
                 showToast("Rapor Excel (CSV) olarak indirildi.");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600" /> Excel İndir
+              Excel İndir
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-sky-700"
+              className="inline-flex items-center rounded-md bg-[#0f294a] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#173a66]"
             >
-              <Printer className="h-4 w-4" /> Yazdır / PDF
+              Yazdır / PDF
             </button>
           </div>
         </div>
@@ -1096,7 +1096,7 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
         {/* Summary KPI Strip */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {report.summary.map((s) => (
-            <div key={s.label} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <div key={s.label} className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
               <div className="text-xs font-medium text-slate-500">{s.label}</div>
               <div className="mt-0.5 text-lg font-bold text-slate-900">{s.value}</div>
             </div>
@@ -1116,7 +1116,7 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Rapor içinde ara..."
-                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm focus:border-sky-500 focus:bg-white focus:outline-none"
+                className="h-9 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-[#0f294a] focus:outline-none"
               />
             </div>
           </div>
@@ -1130,7 +1130,7 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
               aria-label="Başlangıç Tarihi"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm"
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
             />
           </div>
           <div>
@@ -1143,14 +1143,14 @@ export function ReportsModule({ slug, title }: ReportsModuleProps) {
               aria-label="Bitiş Tarihi"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm"
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
             />
           </div>
         </div>
       </div>
 
       {/* Report Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+      <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
             <tr>

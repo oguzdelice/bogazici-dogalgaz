@@ -1,20 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import {
-  BookOpen,
-  CheckCircle2,
-  KeyRound,
-  Loader2,
-  Power,
-  Save,
-  Shield,
-  Tag,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 
 interface ManagedUser {
@@ -191,23 +178,17 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+    <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-            <Users className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Kullanıcı Yönetimi (Yönetici Paneli)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Sistem kullanıcılarını görüntüleyin, yeni hesap ekleyin, yetki ve şifrelerini yönetin
-            </p>
-          </div>
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">
+            Kullanıcı Yönetimi (Yönetici Paneli)
+          </h2>
+          <p className="text-xs text-slate-500">
+            Sistem kullanıcılarını görüntüleyin, yeni hesap ekleyin, yetki ve şifrelerini yönetin
+          </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-          <Shield className="h-3.5 w-3.5" />
+        <span className="inline-flex items-center rounded border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
           Yönetici Yetkisi
         </span>
       </div>
@@ -215,11 +196,10 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
       {/* Add User Form */}
       <form
         onSubmit={handleCreateUser}
-        className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+        className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3"
       >
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700">
-          <UserPlus className="h-4 w-4 text-sky-600" />
-          <span>Yeni Kullanıcı Ekle</span>
+        <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+          Yeni Kullanıcı Ekle
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
@@ -282,9 +262,9 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
           <button
             type="submit"
             disabled={creating}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-sky-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#0f294a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
           >
-            {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+            {creating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             {creating ? "Ekleniyor..." : "Kullanıcı Ekle"}
           </button>
         </div>
@@ -322,9 +302,9 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
             <button
               type="submit"
               disabled={resetBusy}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-amber-700 px-3.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-60"
             >
-              {resetBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+              {resetBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {resetBusy ? "Kaydediliyor..." : "Şifreyi Sıfırla"}
             </button>
             <button
@@ -428,13 +408,12 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
                               ? "Kullanıcıyı Pasif Yap"
                               : "Kullanıcıyı Aktif Yap"
                           }
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                          className={`inline-flex items-center rounded border px-2.5 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
                             u.active
                               ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
                               : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                           }`}
                         >
-                          <Power className="h-3.5 w-3.5" />
                           {u.active ? "Pasif Yap" : "Aktif Yap"}
                         </button>
                         <button
@@ -443,9 +422,8 @@ function AdminUserManagementCard({ currentUserId }: { currentUserId: number }) {
                             setResetTarget(u);
                             setResetPass("");
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                          className="inline-flex items-center rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          <KeyRound className="h-3.5 w-3.5" />
                           Şifre Sıfırla
                         </button>
                       </div>
@@ -531,15 +509,10 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
   if (slug === "kampanya-kaydi") {
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-              <Tag className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Kampanya Kaydı</h1>
-              <p className="text-xs text-slate-500">Sezonluk kombi, tesisat ve vade kampanyalarını yönetin</p>
-            </div>
+        <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 space-y-4">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">Kampanya Kaydı</h1>
+            <p className="text-xs text-slate-500">Sezonluk kombi, tesisat ve vade kampanyalarını yönetin</p>
           </div>
 
           <form onSubmit={saveCampaign} className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -563,15 +536,15 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
               <button
                 type="submit"
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+                className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
               >
-                <Save className="h-4 w-4" /> {busy ? "Kaydediliyor..." : "Kampanyayı Kaydet"}
+                {busy ? "Kaydediliyor..." : "Kampanyayı Kaydet"}
               </button>
             </div>
           </form>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-x-auto">
+        <div className="rounded-lg border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
               <tr>
@@ -603,9 +576,9 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
                         type="button"
                         aria-label={`${c.name} kampanyasını sil`}
                         onClick={() => deleteCampaign(c.id)}
-                        className="text-rose-600 hover:bg-rose-50 p-1 rounded"
+                        className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        Sil
                       </button>
                     </td>
                   </tr>
@@ -684,30 +657,24 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
 
     return (
       <div className="space-y-6">
-        <div className="max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-              <KeyRound className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900">Şifre Değiştirme</h1>
-              <p className="text-xs text-slate-500">
-                Boğaziçi Doğalgaz kullanıcı hesap güvenliği
-                {currentUser ? ` — ${currentUser.fullName} (${currentUser.username})` : ""}
-              </p>
-            </div>
+        <div className="max-w-lg rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-6 space-y-4">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">Şifre Değiştirme</h1>
+            <p className="text-xs text-slate-500">
+              Boğaziçi Doğalgaz kullanıcı hesap güvenliği
+              {currentUser ? ` — ${currentUser.fullName} (${currentUser.username})` : ""}
+            </p>
           </div>
 
           {passError && (
-            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+            <div role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
               {passError}
             </div>
           )}
 
           {passUpdatedAt && !passError && (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-              <span>Hesap şifreniz {passUpdatedAt} tarihinde başarıyla güncellendi.</span>
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+              Hesap şifreniz {passUpdatedAt} tarihinde başarıyla güncellendi.
             </div>
           )}
 
@@ -762,7 +729,7 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
             <button
               type="submit"
               disabled={passBusy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-[#0f294a] py-2.5 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
             >
               {passBusy ? (
                 <>
@@ -785,15 +752,10 @@ export function GeneralToolsModule({ slug, title }: { slug: string; title: strin
 
   // 3. YARDIM İNDEKSİ
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-          <BookOpen className="h-5 w-5" />
-        </span>
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">{title}</h1>
-          <p className="text-xs text-slate-500">Boğaziçi Doğalgaz Bulut Yönetim Sistemi Hızlı Başlangıç Kılavuzu</p>
-        </div>
+    <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-6 space-y-4">
+      <div>
+        <h1 className="text-lg font-bold text-slate-900">{title}</h1>
+        <p className="text-xs text-slate-500">Boğaziçi Doğalgaz Bulut Yönetim Sistemi Hızlı Başlangıç Kılavuzu</p>
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 text-sm text-slate-600">
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-1">

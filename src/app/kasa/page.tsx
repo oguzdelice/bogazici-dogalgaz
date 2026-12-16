@@ -3,16 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  Building2,
-  FileSpreadsheet,
-  Landmark,
-  Search,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import type { AccountVoucher } from "@/types/gaspro";
 
@@ -191,36 +182,29 @@ function KasaContent() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-emerald-100 border-l-4 border-l-emerald-600 bg-gradient-to-r from-emerald-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-600 to-green-600 text-white shadow-sm">
-            <Wallet className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Kasa</h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Nakit kasa, banka, müşteri alacakları, cari firma borçları ve kasaya giriş/çıkış hareketleri
-            </p>
-          </div>
+      <div className="flex flex-col gap-4 rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Kasa</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Nakit kasa, banka, müşteri alacakları, cari firma borçları ve kasaya giriş/çıkış hareketleri
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/hesaplar?yeni=tahsilat"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+            className="inline-flex h-9 items-center rounded-md bg-emerald-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
           >
-            <ArrowDownLeft className="h-4 w-4" />
             + Tahsilat Al
           </Link>
           <Link
             href="/hesaplar?yeni=odeme"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-rose-700"
+            className="inline-flex h-9 items-center rounded-md bg-rose-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-rose-800"
           >
-            <ArrowUpRight className="h-4 w-4" />
             - Ödeme / Gider
           </Link>
           <Link
             href="/hesaplar"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             Ön Muhasebe&apos;ye Git
           </Link>
@@ -229,16 +213,11 @@ function KasaContent() {
 
       {/* 4 Core Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-emerald-500 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Nakit Kasa
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <Wallet className="h-5 w-5" />
-            </span>
+        <div className="rounded-lg border border-slate-200 border-t-4 border-t-emerald-600 bg-white p-4">
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            Nakit Kasa
           </div>
-          <div className="mt-3 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.nakitKasa)}
           </div>
           <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
@@ -251,16 +230,11 @@ function KasaContent() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200/80 border-t-4 border-t-blue-500 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Banka
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Landmark className="h-5 w-5" />
-            </span>
+        <div className="rounded-lg border border-slate-200 border-t-4 border-t-[#0f294a] bg-white p-4">
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            Banka
           </div>
-          <div className="mt-3 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.banka)}
           </div>
           <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
@@ -275,17 +249,12 @@ function KasaContent() {
 
         <Link
           href="/raporlar?tur=musteri-acik"
-          className="block rounded-2xl border border-slate-200/80 border-t-4 border-t-amber-500 bg-white p-5 shadow-xs transition hover:border-amber-300 hover:shadow-md"
+          className="block rounded-lg border border-slate-200 border-t-4 border-t-amber-600 bg-white p-4 transition-colors hover:border-amber-400 hover:bg-slate-50/50"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Müşteri Alacakları
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-              <Users className="h-5 w-5" />
-            </span>
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            Müşteri Alacakları
           </div>
-          <div className="mt-3 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.musteriAlacak)}
           </div>
           <p className="mt-2 text-xs font-medium text-amber-700">
@@ -295,17 +264,12 @@ function KasaContent() {
 
         <Link
           href="/raporlar?tur=firma-acik"
-          className="block rounded-2xl border border-slate-200/80 border-t-4 border-t-rose-500 bg-white p-5 shadow-xs transition hover:border-rose-300 hover:shadow-md"
+          className="block rounded-lg border border-slate-200 border-t-4 border-t-rose-600 bg-white p-4 transition-colors hover:border-rose-400 hover:bg-slate-50/50"
         >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-              Cari Firma Borçları
-            </span>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <Building2 className="h-5 w-5" />
-            </span>
+          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+            Cari Firma Borçları
           </div>
-          <div className="mt-3 text-2xl font-bold text-slate-900">
+          <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.cariFirmaBorc)}
           </div>
           <p className="mt-2 text-xs font-medium text-rose-700">
@@ -315,8 +279,8 @@ function KasaContent() {
       </div>
 
       {/* Kasaya Girişler ve Çıkışlar Table */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-4 sm:px-6">
+      <div className="rounded-lg border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 sm:px-6">
           <div>
             <h2 className="text-base font-bold text-slate-900">
               Kasaya Girişler ve Çıkışlar ({cashMovements.length})
@@ -335,9 +299,8 @@ function KasaContent() {
           <button
             type="button"
             onClick={exportCashCsv}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
             Excel (CSV)
           </button>
         </div>
@@ -441,18 +404,13 @@ function KasaContent() {
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${
                             inflow
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                              : "bg-rose-50 text-rose-800 border border-rose-200"
                           }`}
                         >
-                          {inflow ? (
-                            <ArrowDownLeft className="h-3.5 w-3.5" />
-                          ) : (
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          )}
-                          {v.fisTuru}
+                          {inflow ? "+" : "-"} {v.fisTuru}
                         </span>
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-900">

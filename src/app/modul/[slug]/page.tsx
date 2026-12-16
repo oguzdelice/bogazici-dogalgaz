@@ -3,23 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { redirect, useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  CalendarClock,
-  CheckCircle2,
-  FileSpreadsheet,
-  Loader2,
-  Pencil,
-  Plus,
-  Printer,
-  RotateCcw,
-  Save,
-  Search,
-  ShoppingCart,
-  Tag,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Loader2, Search, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { SearchableCombobox } from "@/components/SearchableCombobox";
 import type { GasProData } from "@/types/gaspro";
@@ -62,8 +46,6 @@ interface ModuleConfig {
   title: string;
   subtitle: string;
   singular: string;
-  icon: React.ComponentType<{ className?: string }>;
-  accent: string;
   nameKey: string;
   dateKey: string;
   fields: FieldDef[];
@@ -80,8 +62,6 @@ const MODULES: Record<string, ModuleConfig> = {
     title: "Kampanya Kaydı",
     subtitle: "Sezonluk kombi, tesisat ve vade kampanyaları",
     singular: "Kampanya",
-    icon: Tag,
-    accent: "from-pink-500 to-rose-600",
     nameKey: "name",
     dateKey: "date",
     status: { activeLabel: "Geçerli", closedLabel: "Süresi Doldu" },
@@ -100,8 +80,6 @@ const MODULES: Record<string, ModuleConfig> = {
     title: "Siparişler",
     subtitle: "Tedarikçi siparişleri, sorumlular ve termin takibi",
     singular: "Sipariş",
-    icon: ShoppingCart,
-    accent: "from-indigo-500 to-blue-700",
     nameKey: "orderNo",
     dateKey: "orderDate",
     status: { activeLabel: "Termin İçinde", closedLabel: "Termini Geçmiş" },
@@ -168,25 +146,16 @@ function defaultValuesFor(cfg: ModuleConfig, today: string): Record<string, stri
 function StatCard({
   label,
   value,
-  tone,
-  icon: Icon,
+  borderTone,
 }: {
   label: string;
   value: string;
-  tone: string;
-  icon: React.ComponentType<{ className?: string }>;
+  borderTone: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-      <div className="flex items-center gap-3">
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-          <Icon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-slate-500">{label}</div>
-          <div className="truncate text-lg font-bold text-slate-900">{value}</div>
-        </div>
-      </div>
+    <div className={`rounded-lg border border-slate-200 border-t-4 ${borderTone} bg-white p-4`}>
+      <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="mt-1 truncate text-xl font-bold text-slate-900">{value}</div>
     </div>
   );
 }
@@ -231,19 +200,16 @@ function RecordFormModal({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           <ArrowLeft className="h-4 w-4" />
           Listeye Dön
         </button>
       </div>
-      <form onSubmit={handleSubmit} className="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className={`flex items-center justify-between rounded-t-2xl bg-linear-to-r ${cfg.accent} px-5 py-4 text-white`}>
-          <div className="flex items-center gap-2.5">
-            <cfg.icon className="h-5 w-5" />
-            <h2 className="text-base font-bold">{editingId ? `${cfg.singular} Düzenle` : `Yeni ${cfg.singular}`}</h2>
-          </div>
-          <button type="button" onClick={onClose} aria-label="Kapat" className="rounded-lg p-1.5 hover:bg-white/20">
+      <form onSubmit={handleSubmit} className="w-full max-w-4xl rounded-lg border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-4">
+          <h2 className="text-base font-bold text-slate-900">{editingId ? `${cfg.singular} Düzenle` : `Yeni ${cfg.singular}`}</h2>
+          <button type="button" onClick={onClose} aria-label="Kapat" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-200">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -288,16 +254,16 @@ function RecordFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
           >
             Vazgeç
           </button>
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sky-700 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66] disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy ? "Kaydediliyor..." : "Kaydet"}
           </button>
         </div>
@@ -472,7 +438,7 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
     if (f.type === "date") {
       const overdue = (f.key === "dueDate" || f.key === "validUntil") && val < today;
       return overdue ? (
-        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">{formatDateTR(val)}</span>
+        <span className="rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">{formatDateTR(val)}</span>
       ) : (
         formatDateTR(val)
       );
@@ -480,8 +446,6 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
     if (f.key === cfg.nameKey) return <span className="font-semibold text-slate-900">{val}</span>;
     return val;
   };
-
-  const Icon = cfg.icon;
 
   if (form) {
     return (
@@ -501,38 +465,33 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className={`rounded-2xl bg-linear-to-r ${cfg.accent} p-5 text-white shadow-md`}>
+      <div className="rounded-lg border border-slate-200 border-l-4 border-l-[#0f294a] bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
-              <Icon className="h-6 w-6" />
-            </span>
-            <div>
-              <h1 className="text-xl font-bold">{cfg.title}</h1>
-              <p className="text-xs text-white/85">{cfg.subtitle}</p>
-            </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">{cfg.title}</h1>
+            <p className="mt-0.5 text-xs text-slate-600">{cfg.subtitle}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <button
               type="button"
               onClick={openNew}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-100"
+              className="inline-flex items-center rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66]"
             >
-              <Plus className="h-4 w-4" /> Yeni {cfg.singular}
+              + Yeni {cfg.singular}
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-sm font-semibold text-white hover:bg-white/25"
+              className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <Printer className="h-4 w-4" /> Yazdır
+              Yazdır
             </button>
           </div>
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs print:hidden">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 print:hidden">
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -540,7 +499,7 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Ara..."
             aria-label="Ara"
-            className="h-9 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm focus:border-sky-500 focus:outline-none"
+            className="h-9 w-full rounded-md border border-slate-300 pl-9 pr-3 text-sm focus:border-[#0f294a] focus:outline-none"
           />
         </div>
         <input
@@ -552,7 +511,7 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
         />
         <span className="text-xs text-slate-400">—</span>
         <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-label="Bitiş tarihi" className={`${inputCls} w-auto`} />
-        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-1">
           {(
             [
               ["tum", "Tümü"],
@@ -564,8 +523,8 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
               key={k}
               type="button"
               onClick={() => selectStatusFilter(k)}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold ${
-                statusFilter === k ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
+              className={`rounded px-3 py-1 text-xs font-semibold ${
+                statusFilter === k ? "bg-[#0f294a] text-white" : "text-slate-600 hover:text-slate-900"
               }`}
             >
               {label}
@@ -580,34 +539,34 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
               setStartDate("");
               setEndDate("");
             }}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100"
+            className="inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Temizle
+            Temizle
           </button>
         )}
         <button
           type="button"
           onClick={exportCsv}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+          className="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
-          <FileSpreadsheet className="h-4 w-4" /> Excel / CSV
+          Excel / CSV
         </button>
       </div>
 
       {loading && !data ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-500">
+        <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white p-10 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> Veriler yükleniyor...
         </div>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label={`Toplam ${cfg.singular}`} value={String(records.length)} tone="bg-sky-50 text-sky-600" icon={Icon} />
-            <StatCard label={cfg.status.activeLabel} value={String(activeCount)} tone="bg-emerald-50 text-emerald-600" icon={CheckCircle2} />
-            <StatCard label={cfg.status.closedLabel} value={String(records.length - activeCount)} tone="bg-rose-50 text-rose-600" icon={CalendarClock} />
-            <StatCard label="Listelenen" value={String(filtered.length)} tone="bg-indigo-50 text-indigo-600" icon={Search} />
+            <StatCard label={`Toplam ${cfg.singular}`} value={String(records.length)} borderTone="border-t-[#0f294a]" />
+            <StatCard label={cfg.status.activeLabel} value={String(activeCount)} borderTone="border-t-emerald-600" />
+            <StatCard label={cfg.status.closedLabel} value={String(records.length - activeCount)} borderTone="border-t-rose-600" />
+            <StatCard label="Listelenen" value={String(filtered.length)} borderTone="border-t-slate-500" />
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                 <tr>
@@ -640,11 +599,12 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
                       ))}
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            r.active ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
+                          className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold ${
+                            r.active
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-rose-200 bg-rose-50 text-rose-700"
                           }`}
                         >
-                          <span className={`h-1.5 w-1.5 rounded-full ${r.active ? "bg-emerald-500" : "bg-rose-500"}`} />
                           {r.active ? cfg.status.activeLabel : cfg.status.closedLabel}
                         </span>
                       </td>
@@ -654,17 +614,17 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
                             type="button"
                             aria-label={`${r.name} düzenle`}
                             onClick={() => setForm({ id: r.id, values: { ...r.values } })}
-                            className="rounded-lg p-1.5 text-sky-600 hover:bg-sky-50"
+                            className="rounded border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <Pencil className="h-4 w-4" />
+                            Düzenle
                           </button>
                           <button
                             type="button"
                             aria-label={`${r.name} sil`}
                             onClick={() => handleDelete(r)}
-                            className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                            className="rounded border border-slate-200 px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            Sil
                           </button>
                         </div>
                       </td>
@@ -689,14 +649,14 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
 
 function ModuleUnavailable({ slug, removed }: { slug: string; removed: boolean }) {
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+    <div className="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-8 text-center">
       <h1 className="text-lg font-bold text-slate-900">{removed ? "Bu modül kaldırılmıştır" : "Modül bulunamadı"}</h1>
       <p className="mt-1 text-sm text-slate-500">
         {removed
           ? "Bu ekran artık sistemde kullanılmamaktadır."
           : <>&quot;{slug}&quot; adlı bir modül tanımlı değil.</>}
       </p>
-      <Link href="/" className="mt-4 inline-flex rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">
+      <Link href="/" className="mt-4 inline-flex rounded-md bg-[#0f294a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173a66]">
         İş Paneline Dön
       </Link>
     </div>
