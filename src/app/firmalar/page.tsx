@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   ArrowRightLeft,
   Briefcase,
   Building2,
@@ -536,8 +537,12 @@ function FirmalarContent() {
     }
   };
 
+  const showList = !payTarget && !companyModalOpen && !(historyTarget && activeHistory);
+
   return (
     <div className="space-y-6">
+      {showList && (
+        <>
       {/* Header */}
       <div className="flex flex-col gap-4 rounded-2xl border border-violet-100 border-l-4 border-l-violet-600 bg-gradient-to-r from-violet-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
@@ -786,17 +791,23 @@ function FirmalarContent() {
           </div>
         )}
       </div>
+        </>
+      )}
 
-      {/* CREATE / EDIT COMPANY MODAL */}
-      {companyModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={closeCompanyModal}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE: CREATE / EDIT COMPANY */}
+      {!payTarget && companyModalOpen && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeCompanyModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Firma Listesine Dön
+            </button>
+          </div>
+          <div className="w-full rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
@@ -809,7 +820,7 @@ function FirmalarContent() {
               <button
                 type="button"
                 onClick={closeCompanyModal}
-                aria-label="Modalı kapat"
+                aria-label="Formu kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
@@ -933,17 +944,21 @@ function FirmalarContent() {
         </div>
       )}
 
-      {/* Company History Centered Modal (Cari Hesap Dökümü + Stok Fişleri + Yetkili) */}
-      {historyTarget && activeHistory && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-3 sm:p-5 backdrop-blur-xs"
-          onClick={closeHistory}
-        >
-          <div
-            className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
+      {/* DEDICATED PAGE: COMPANY HISTORY (Cari Hesap Dökümü + Stok Fişleri + Yetkili) */}
+      {!payTarget && !companyModalOpen && historyTarget && activeHistory && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeHistory}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Firma Listesine Dön
+            </button>
+          </div>
+          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            {/* Page Header */}
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-gradient-to-r from-violet-50/90 via-sky-50/40 to-white px-5 py-4 sm:px-6">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1651,16 +1666,20 @@ function FirmalarContent() {
         </div>
       )}
 
-      {/* QUICK PAYMENT MODAL */}
+      {/* DEDICATED PAGE: QUICK PAYMENT */}
       {payTarget && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setPayTarget(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setPayTarget(null)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Geri Dön
+            </button>
+          </div>
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Ödeme Yap</h2>
@@ -1669,7 +1688,7 @@ function FirmalarContent() {
               <button
                 type="button"
                 onClick={() => setPayTarget(null)}
-                aria-label="Ödeme modalını kapat"
+                aria-label="Ödeme sayfasını kapat"
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />

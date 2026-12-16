@@ -811,6 +811,8 @@ function MusterilerContent() {
 
   return (
     <div className="space-y-5">
+      {!(collectionOpen && selectedCustomer) && (
+        <>
       {/* Page Header */}
       <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100 border-l-4 border-l-emerald-600 bg-gradient-to-r from-emerald-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
@@ -1712,11 +1714,23 @@ function MusterilerContent() {
           )}
         </div>
       )}
+        </>
+      )}
 
-      {/* Quick Collection ("Tahsilat Al") Modal */}
+      {/* Dedicated Page: Quick Collection ("Hızlı Tahsilat Al") */}
       {collectionOpen && selectedCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setCollectionOpen(false)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Müşteri Kartına Dön
+            </button>
+          </div>
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-[#0f294a]">Hızlı Tahsilat Al</h3>
@@ -1847,8 +1861,8 @@ function MusterilerContent() {
                 </button>
               </div>
             </form>
-          </div>
         </div>
+      </div>
       )}
     </div>
   );

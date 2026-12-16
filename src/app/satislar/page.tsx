@@ -395,6 +395,17 @@ function SatislarContent() {
       ? sales.find((s) => s.id === drawer.saleId) || null
       : null;
 
+  if (drawer && (drawer.mode === "new" || activeEditSale)) {
+    return (
+      <SaleDetailDrawer
+        key={drawer.sessionKey}
+        sale={drawer.mode === "edit" ? activeEditSale : null}
+        initialCustomerId={drawer.mode === "new" ? drawer.customerId : null}
+        onClose={closeDrawer}
+      />
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -769,16 +780,6 @@ function SatislarContent() {
           </div>
         )}
       </div>
-
-      {/* Unified Single-Screen Job & Invoice & Collection Drawer */}
-      {drawer && (drawer.mode === "new" || activeEditSale) && (
-        <SaleDetailDrawer
-          key={drawer.sessionKey}
-          sale={drawer.mode === "edit" ? activeEditSale : null}
-          initialCustomerId={drawer.mode === "new" ? drawer.customerId : null}
-          onClose={closeDrawer}
-        />
-      )}
     </div>
   );
 }

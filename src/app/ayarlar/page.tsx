@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   CheckCircle2,
   ClipboardList,
@@ -361,6 +362,70 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
     return () => registerHandlers({});
   }, [registerHandlers, users, showToast]);
 
+  if (resetTarget) {
+    return (
+      <div className="space-y-4 p-6">
+        <button
+          type="button"
+          onClick={() => setResetTarget(null)}
+          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Kullanıcılara Dön
+        </button>
+        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Şifre Sıfırla</h3>
+              <p className="text-xs text-slate-500">
+                {resetTarget.fullName} (@{resetTarget.username})
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setResetTarget(null)}
+              aria-label="Kapat"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <form onSubmit={handleResetPassword} className="space-y-4 p-6">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                Yeni Şifre (en az 4 karakter)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={4}
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-blue-500"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="submit"
+                disabled={resetBusy}
+                className="h-10 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {resetBusy ? "Kaydediliyor..." : "Şifreyi Sıfırla"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 p-6">
       {/* Add User Form */}
@@ -508,67 +573,6 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
               })}
             </tbody>
           </table>
-        </div>
-      )}
-
-      {/* Password Reset Modal */}
-      {resetTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setResetTarget(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Şifre Sıfırla</h3>
-                <p className="text-xs text-slate-500">
-                  {resetTarget.fullName} (@{resetTarget.username})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setResetTarget(null)}
-                aria-label="Modalı kapat"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleResetPassword} className="space-y-4 p-6">
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-slate-700">
-                  Yeni Şifre (en az 4 karakter)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={4}
-                  value={resetPassword}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm outline-none focus:border-blue-500"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setResetTarget(null)}
-                  className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Vazgeç
-                </button>
-                <button
-                  type="submit"
-                  disabled={resetBusy}
-                  className="h-10 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-                >
-                  {resetBusy ? "Kaydediliyor..." : "Şifreyi Sıfırla"}
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
     </div>

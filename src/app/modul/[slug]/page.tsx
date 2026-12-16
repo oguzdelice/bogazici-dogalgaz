@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import Link from "next/link";
 import { redirect, useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowLeft,
   CalendarClock,
   CheckCircle2,
   FileSpreadsheet,
@@ -225,13 +226,18 @@ function RecordFormModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-sm print:hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${cfg.singular} formu`}
-    >
-      <form onSubmit={handleSubmit} className="my-8 w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+    <div className="space-y-4 print:hidden">
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Listeye Dön
+        </button>
+      </div>
+      <form onSubmit={handleSubmit} className="w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-xs">
         <div className={`flex items-center justify-between rounded-t-2xl bg-linear-to-r ${cfg.accent} px-5 py-4 text-white`}>
           <div className="flex items-center gap-2.5">
             <cfg.icon className="h-5 w-5" />
@@ -477,6 +483,21 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
 
   const Icon = cfg.icon;
 
+  if (form) {
+    return (
+      <RecordFormModal
+        key={form.id ?? "new"}
+        cfg={cfg}
+        initial={form.values}
+        editingId={form.id}
+        companyNames={companyNames}
+        busy={busy}
+        onClose={closeForm}
+        onSubmit={(v) => void handleSubmit(v)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -657,19 +678,6 @@ function ModuleView({ cfg }: { cfg: ModuleConfig }) {
             {filtered.length} / {records.length} kayıt gösteriliyor
           </p>
         </>
-      )}
-
-      {form && (
-        <RecordFormModal
-          key={form.id ?? "new"}
-          cfg={cfg}
-          initial={form.values}
-          editingId={form.id}
-          companyNames={companyNames}
-          busy={busy}
-          onClose={closeForm}
-          onSubmit={(v) => void handleSubmit(v)}
-        />
       )}
     </div>
   );

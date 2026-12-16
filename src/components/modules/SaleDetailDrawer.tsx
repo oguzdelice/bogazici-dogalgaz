@@ -3,13 +3,16 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Banknote,
   Calculator,
   Check,
   CheckCircle2,
   ClipboardList,
   FileText,
+  MapPin,
   Package,
+  Phone,
   Plus,
   Printer,
   Save,
@@ -1852,18 +1855,39 @@ export function SaleDetailDrawer({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sale-detail-drawer-title"
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-6 backdrop-blur-xs"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl ring-1 ring-slate-900/10"
-      >
-        {/* Sticky Top Header */}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Satış Listesine Dön
+        </button>
+        {selectedCustomer && (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+            <span className="font-semibold text-[#0f294a]">
+              Müşteri Detay Ekranı: {selectedCustomer.fullName}
+            </span>
+            {(selectedCustomer.mobile || selectedCustomer.phone) && (
+              <span className="inline-flex items-center gap-1">
+                <Phone className="h-3.5 w-3.5 text-slate-400" />
+                {selectedCustomer.mobile || selectedCustomer.phone}
+              </span>
+            )}
+            {(selectedCustomer.neighborhood || selectedCustomer.address) && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                {[selectedCustomer.neighborhood, selectedCustomer.address].filter(Boolean).join(" — ")}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-xs">
+        {/* Top Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-900/20 bg-gradient-to-r from-[#16325c] to-[#1d4ed8] px-5 py-4 text-white sm:px-6">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1930,18 +1954,10 @@ export function SaleDetailDrawer({
               type="button"
               disabled={saving}
               onClick={handleSaveAll}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-60"
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
               {saving ? "Kaydediliyor..." : isNew ? "İşi Oluştur" : "Kaydet"}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Paneli kapat"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/25 bg-white/10 text-white transition hover:bg-white/20"
-            >
-              <X className="h-5 w-5" />
             </button>
           </div>
         </div>

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   Boxes,
   Download,
@@ -811,8 +812,12 @@ function StoklarContent() {
     reportStartDate || reportEndDate || reportSearch.trim() || reportType !== "all"
   );
 
+  const showStokMain = !modalOpen && !detailVoucher;
+
   return (
     <div className="space-y-5">
+      {showStokMain && (
+        <>
       {/* Page Header */}
       <div className="flex flex-col gap-3 rounded-2xl border border-amber-100 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-50/80 to-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3.5">
@@ -1444,17 +1449,23 @@ function StoklarContent() {
           </>
         )}
       </div>
+        </>
+      )}
 
-      {/* Unified Modal: Product Create/Edit OR Stock Entry/Exit */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]"
-          onClick={closeMainModal}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* Dedicated Page: Product Create/Edit OR Stock Entry/Exit */}
+      {!detailVoucher && modalOpen && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeMainModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Stoklara Dön
+            </button>
+          </div>
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
                 <h2 className="text-lg font-bold text-[#0f294a]">
@@ -1880,16 +1891,20 @@ function StoklarContent() {
         </div>
       )}
 
-      {/* Stok Fişi Detay Modalı */}
+      {/* Dedicated Page: Stok Fişi Detayı */}
       {detailVoucher && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
-          onClick={() => setDetailVoucher(null)}
-        >
-          <div
-            className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setDetailVoucher(null)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Stoklara Dön
+            </button>
+          </div>
+          <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             {/* Detail Header */}
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/70 px-6 py-4">
               <div className="flex items-center gap-3">

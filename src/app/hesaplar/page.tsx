@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
+  ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
   FileCheck2,
@@ -1975,8 +1976,18 @@ function HesaplarContent() {
     [portfolioInstruments, ciroForm.voucherId]
   );
 
+  const showMainHesaplar =
+    !voucherModalOpen &&
+    !debitModalOpen &&
+    !instrumentModalOpen &&
+    !ciroModalOpen &&
+    !ledgerAccount &&
+    !(editingVoucher && editVoucherForm);
+
   return (
     <div className="space-y-6">
+      {showMainHesaplar && (
+        <>
       {/* Header & 6 Finance Actions */}
       <div className="flex flex-col gap-4 rounded-2xl border border-teal-100 border-l-4 border-l-teal-600 bg-gradient-to-r from-teal-50/85 via-white to-indigo-50/40 p-5 shadow-xs xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center gap-3.5">
@@ -2841,17 +2852,23 @@ function HesaplarContent() {
           </div>
         )}
       </div>
+        </>
+      )}
 
-      {/* MODAL 1: TAHSİLAT / ÖDEME / GİDER / USTA HAKEDİŞİ */}
-      {voucherModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={closeVoucherModal}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE 1: TAHSİLAT / ÖDEME / GİDER / USTA HAKEDİŞİ */}
+      {voucherModalOpen && !(editingVoucher && editVoucherForm) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeVoucherModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ön Muhasebeye Dön
+            </button>
+          </div>
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
@@ -3007,16 +3024,20 @@ function HesaplarContent() {
         </div>
       )}
 
-      {/* MODAL 2: BORÇLANDIRMA */}
-      {debitModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={closeDebitModal}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE 2: BORÇLANDIRMA / ALACAKLANDIRMA */}
+      {debitModalOpen && !(editingVoucher && editVoucherForm) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeDebitModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ön Muhasebeye Dön
+            </button>
+          </div>
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className={`flex items-center justify-between border-b px-6 py-4 rounded-t-2xl ${debitForm.mode === "credit" ? "border-sky-100 bg-sky-50/50" : "border-amber-100 bg-amber-50/50"}`}>
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
@@ -3199,16 +3220,20 @@ function HesaplarContent() {
         </div>
       )}
 
-      {/* MODAL 3: ÇEK / SENET GİRİŞİ */}
-      {instrumentModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={closeInstrumentModal}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE 3: ÇEK / SENET GİRİŞİ */}
+      {instrumentModalOpen && !(editingVoucher && editVoucherForm) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeInstrumentModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ön Muhasebeye Dön
+            </button>
+          </div>
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-indigo-100 bg-indigo-50/50 px-6 py-4 rounded-t-2xl">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Yeni Çek / Senet Girişi</h2>
@@ -3374,16 +3399,20 @@ function HesaplarContent() {
         </div>
       )}
 
-      {/* MODAL 4: CİRO ET */}
-      {ciroModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setCiroModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE 4: CİRO ET */}
+      {ciroModalOpen && !(editingVoucher && editVoucherForm) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setCiroModalOpen(false)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ön Muhasebeye Dön
+            </button>
+          </div>
+          <div className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-violet-100 bg-violet-50/50 px-6 py-4 rounded-t-2xl">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Çek / Senet Ciro Et</h2>
@@ -3537,16 +3566,20 @@ function HesaplarContent() {
         </div>
       )}
 
-      {/* MODAL 5: EKSTRE */}
-      {ledgerAccount && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={() => setLedgerAccount(null)}
-        >
-          <div
-            className="flex max-h-[85vh] w-full max-w-3xl flex-col rounded-2xl border border-slate-200 bg-white shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* DEDICATED PAGE 5: EKSTRE */}
+      {ledgerAccount && !(editingVoucher && editVoucherForm) && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setLedgerAccount(null)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Ön Muhasebeye Dön
+            </button>
+          </div>
+          <div className="flex w-full flex-col rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
@@ -3659,16 +3692,20 @@ function HesaplarContent() {
         </div>
       )}
 
-      {/* MODAL 6: FİŞ DÜZENLE (ORTALANMIŞ FORM) */}
+      {/* DEDICATED PAGE 6: FİŞ DÜZENLE */}
       {editingVoucher && editVoucherForm && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          onClick={closeEditVoucherModal}
-        >
-          <div
-            className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={closeEditVoucherModal}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Geri Dön
+            </button>
+          </div>
+          <div className="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="flex items-center justify-between border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-white to-slate-50 px-6 py-4">
               <div className="flex items-center gap-3">
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white shadow-xs">
