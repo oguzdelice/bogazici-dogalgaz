@@ -981,24 +981,17 @@ function MusterilerContent() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {selectedId && (
+              {selectedId && (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={deleteCustomer}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
+                    className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
                   >
                     <Trash2 className="h-4 w-4" /> Sil
                   </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 transition-colors"
-                >
-                  <Save className="h-4 w-4" /> {saving ? "Kaydediliyor..." : "Kaydet"}
-                </button>
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Core 8 Active Fields */}
@@ -1163,6 +1156,16 @@ function MusterilerContent() {
                   </div>
                 </div>
               )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+              >
+                <Save className="h-4 w-4" /> {saving ? "Kaydediliyor..." : "Kaydet"}
+              </button>
             </div>
           </form>
 

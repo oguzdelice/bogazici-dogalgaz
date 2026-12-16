@@ -1806,18 +1806,6 @@ export function SaleDetailDrawer({
               </span>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSaveAll}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 disabled:opacity-60"
-            >
-              <Save className="h-4 w-4" />
-              {saving ? "Kaydediliyor..." : isNew ? "İşi Oluştur" : "Kaydet"}
-            </button>
-          </div>
         </div>
 
         {/* 5 Net Adımlı Satış Prosedürü */}
@@ -3366,6 +3354,27 @@ export function SaleDetailDrawer({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Bottom Save Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Satış Listesine Dön
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSaveAll}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" />
+            {saving ? "Kaydediliyor..." : isNew ? "İşi Oluştur" : "Kaydet"}
+          </button>
         </div>
       </div>
     </div>
