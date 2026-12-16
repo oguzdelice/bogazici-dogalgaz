@@ -414,15 +414,9 @@ function SatislarContent() {
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-sm">
             <Briefcase className="h-6 w-6" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">
-              İşler &amp; Satışlar
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Gösterilen: <strong className="text-blue-700">{filtered.length}</strong>{" "}
-              kayıt • Satıra tıklayarak müşteri, SİDAŞ, malzeme, fatura ve tahsilatı tek ekranda yönetin.
-            </p>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0f294a]">
+            İşler &amp; Satışlar
+          </h1>
         </div>
 
         <button
