@@ -621,10 +621,6 @@ function StoklarContent() {
       closeMainModal();
       if (!isEntry && nextQty <= 0) {
         showToast(`Dikkat: ${selectedMovementStock.name} stoğu tükendi!`);
-      } else if (!isEntry && nextQty <= (selectedMovementStock.criticalQty || 0)) {
-        showToast(
-          `Dikkat: ${selectedMovementStock.name} kritik stok seviyesinin altına düştü! (Kalan: ${nextQty} ${selectedMovementStock.unit})`
-        );
       } else {
         showToast(
           `${selectedMovementStock.name}: ${isEntry ? "+" : "-"}${qty} ${selectedMovementStock.unit} işlendi (Yeni stok: ${nextQty}).`
@@ -1631,12 +1627,7 @@ function StoklarContent() {
                     <option value="">Ürün seçiniz...</option>
                     {stocks.map((s) => {
                       const q = s.quantity || 0;
-                      const tag =
-                        q <= 0
-                          ? " [STOKTA YOK]"
-                          : q <= (s.criticalQty || 0)
-                            ? " [KRİTİK]"
-                            : "";
+                      const tag = q <= 0 ? " [STOKTA YOK]" : "";
                       return (
                         <option key={s.id} value={s.id}>
                           {s.code} — {s.name} (Mevcut: {q} {s.unit})

@@ -555,13 +555,13 @@ export function SaleDetailDrawer({
     );
   }, [accountVouchers, activeSale?.saleNo, saleNo]);
 
-  // Calculations
-  const matSubtotal = useMemo(
-    () => materials.reduce((sum, m) => sum + m.miktar * m.tutari, 0),
+  // Calculations (entered material prices are KDV-included)
+  const matGrand = useMemo(
+    () => Math.round(materials.reduce((sum, m) => sum + m.miktar * m.tutari, 0)),
     [materials]
   );
-  const matKdv = matSubtotal * 0.2;
-  const matGrand = Math.round(matSubtotal + matKdv);
+  const matSubtotal = Math.round(matGrand / 1.2);
+  const matKdv = matGrand - matSubtotal;
   const effectiveTotalAmount = totalAmount > 0 ? totalAmount : matGrand;
   const remainingAmount = Math.max(0, effectiveTotalAmount - paidAmount);
   const netProfit = effectiveTotalAmount - malMaliyeti - ustaHakedis - ekGider;
@@ -584,13 +584,17 @@ export function SaleDetailDrawer({
   const invoiceSummary = useMemo(() => {
     if (materials.length > 0) {
       return {
-        rows: materials.map((m) => ({
-          code: m.stokKodu || "-",
-          name: m.adi,
-          qty: m.miktar,
-          unitPrice: m.tutari,
-          lineTotal: m.miktar * m.tutari,
-        })),
+        rows: materials.map((m) => {
+          const lineGrand = m.miktar * m.tutari;
+          const lineSub = lineGrand / 1.2;
+          return {
+            code: m.stokKodu || "-",
+            name: m.adi,
+            qty: m.miktar,
+            unitPrice: m.tutari / 1.2,
+            lineTotal: lineSub,
+          };
+        }),
         subtotal: matSubtotal,
         kdv: matKdv,
         grandTotal: matGrand,
@@ -676,7 +680,6 @@ export function SaleDetailDrawer({
       if (materials.length > 0) {
         const missingItems: string[] = [];
         const bulkUpdates: Array<{ id: number; quantity: number }> = [];
-        const lowAlerts: string[] = [];
         const voucherLines: Array<{
           id: number;
           stokKodu: string;
@@ -714,13 +717,10 @@ export function SaleDetailDrawer({
             } else {
               bulkUpdates.push({ id: stockCard.id, quantity: nextQty });
             }
-            if (nextQty <= 0) {
-              lowAlerts.push(`${stockCard.name} stoğu tükendi (0)`);
-            } else if (nextQty <= (stockCard.criticalQty || 5)) {
-              lowAlerts.push(`${stockCard.name} kritik seviyede (${nextQty})`);
-            }
             const unitPrice = m.tutari || stockCard.unitPrice || 0;
-            const lineTotal = reqQty * unitPrice;
+            const lineGrand = Math.round(reqQty * unitPrice * 100) / 100;
+            const lineSub = Math.round((lineGrand / 1.2) * 100) / 100;
+            const lineKdv = Math.round((lineGrand - lineSub) * 100) / 100;
             voucherLines.push({
               id: lineIdx++,
               stokKodu: stockCard.code,
@@ -730,9 +730,9 @@ export function SaleDetailDrawer({
               birimFiyat: unitPrice,
               iskontoOrani: 0,
               kdvOrani: stockCard.kdvOrani ?? 20,
-              tutar: lineTotal,
-              kdvTutari: Math.round(lineTotal * 0.2 * 100) / 100,
-              toplamTutar: Math.round(lineTotal * 1.2 * 100) / 100,
+              tutar: lineSub,
+              kdvTutari: lineKdv,
+              toplamTutar: lineGrand,
             });
           }
         }
@@ -774,14 +774,7 @@ export function SaleDetailDrawer({
               }),
             });
 
-            if (lowAlerts.length > 0) {
-              setDispatchStockAlert(
-                `Stoktan düşüldü! Dikkat: ${lowAlerts.join(" • ")}`
-              );
-              showToast(`Malzeme sevk edildi, stoktan düşüldü. Dikkat: ${lowAlerts[0]}`);
-            } else {
-              showToast("Malzeme sevk edildi ve stoktan otomatik düşüldü.");
-            }
+            showToast("Malzeme sevk edildi ve stoktan otomatik düşüldü.");
           } catch (err) {
             showToast(err instanceof Error ? err.message : "Stok düşümünde hata oluştu.");
             return;
@@ -875,21 +868,12 @@ export function SaleDetailDrawer({
 
     if (stockItem) {
       const unitLabel = stockItem.unit || "Adet";
-      const remainingAfter = stockItem.quantity - qty;
       if (stockItem.quantity <= 0) {
         const msg = `Bu ürün stokta yok! (${stockItem.name} — Mevcut stok: 0 ${unitLabel})`;
         setStockWarningBanner(msg);
         showToast(msg);
       } else if (qty > stockItem.quantity) {
         const msg = `Yetersiz stok! Mevcut: ${stockItem.quantity} ${unitLabel}, İstenen: ${qty} ${unitLabel} (${stockItem.name})`;
-        setStockWarningBanner(msg);
-        showToast(msg);
-      } else if (remainingAfter <= 0) {
-        const msg = `Dikkat: "${stockItem.name}" eklendi, stok 0 ${unitLabel} seviyesine düşüyor!`;
-        setStockWarningBanner(msg);
-        showToast(msg);
-      } else if (remainingAfter <= (stockItem.criticalQty || 0)) {
-        const msg = `Kritik stok uyarısı: "${stockItem.name}" kalan stok ${remainingAfter} ${unitLabel} (kritik eşik: ${stockItem.criticalQty})`;
         setStockWarningBanner(msg);
         showToast(msg);
       }
@@ -917,7 +901,7 @@ export function SaleDetailDrawer({
         (sum, m) => sum + m.miktar * m.tutari,
         0
       );
-      const nextGrand = Math.round(nextSub * 1.2);
+      const nextGrand = Math.round(nextSub);
       setTotalAmount(nextGrand);
       setTotalAmountStr(formatAmountInput(nextGrand));
     }
@@ -2698,23 +2682,6 @@ export function SaleDetailDrawer({
                         Yetersiz stok! Mevcut: {selectedStockItem.quantity}{" "}
                         {selectedStockItem.unit || "Adet"} (İstenen:{" "}
                         {newMat.miktar})
-                      </span>
-                    </div>
-                  )}
-
-                {selectedStockItem &&
-                  selectedStockItem.quantity > 0 &&
-                  newMat.miktar <= selectedStockItem.quantity &&
-                  selectedStockItem.quantity - newMat.miktar <=
-                    (selectedStockItem.criticalQty || 0) && (
-                    <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
-                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                      <span>
-                        Kritik stok uyarısı: Mevcut {selectedStockItem.quantity}{" "}
-                        {selectedStockItem.unit || "Adet"}. Bu ekleme sonrası
-                        kalan:{" "}
-                        {selectedStockItem.quantity - newMat.miktar}{" "}
-                        {selectedStockItem.unit || "Adet"}.
                       </span>
                     </div>
                   )}
