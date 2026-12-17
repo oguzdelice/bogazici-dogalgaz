@@ -458,7 +458,7 @@ export function SaleDetailDrawer({
   const [malMaliyeti, setMalMaliyeti] = useState<number>(
     sale?.malMaliyeti || 0
   );
-  const [ekGider, setEkGider] = useState<number>(sale?.hariciGider || 0);
+  const ekGider = sale?.hariciGider || 0;
 
   // TAB 3: İş Adımları (SİDAŞ)
   const [steps, setSteps] = useState<SaleStepRow[]>(() =>
@@ -564,7 +564,6 @@ export function SaleDetailDrawer({
   const matKdv = matGrand - matSubtotal;
   const effectiveTotalAmount = totalAmount > 0 ? totalAmount : matGrand;
   const remainingAmount = Math.max(0, effectiveTotalAmount - paidAmount);
-  const netProfit = effectiveTotalAmount - malMaliyeti - ustaHakedis - ekGider;
   const hasDebitVoucher = useMemo(
     () =>
       saleVouchers.some((v) =>
@@ -2849,69 +2848,6 @@ export function SaleDetailDrawer({
                 </div>
               </div>
 
-              {/* Maliyet & Net Kâr Özeti */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4">
-                <h3 className="text-sm font-bold text-[#0f294a]">
-                  Maliyet &amp; Net Kâr Özeti
-                </h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Mal Maliyeti (₺)
-                    </label>
-                    <MoneyInput
-                      aria-label="Mal maliyeti"
-                      value={malMaliyeti}
-                      onValueChange={(_formatted, amount) =>
-                        setMalMaliyeti(Math.max(0, amount))
-                      }
-                      placeholder="0"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Usta Hakedişi (₺)
-                    </label>
-                    <MoneyInput
-                      value={ustaHakedisStr}
-                      onValueChange={(formatted, amount) =>
-                        handleUstaHakedisInputChange(formatted, amount)
-                      }
-                      placeholder="0"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-600">
-                      Ek Giderler (₺)
-                    </label>
-                    <MoneyInput
-                      aria-label="Ek giderler"
-                      value={ekGider}
-                      onValueChange={(_formatted, amount) =>
-                        setEkGider(Math.max(0, amount))
-                      }
-                      placeholder="0"
-                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-right text-sm focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                  <div
-                    className={`flex flex-col justify-center rounded-xl border px-4 py-2 ${
-                      netProfit >= 0
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                        : "border-rose-200 bg-rose-50 text-rose-900"
-                    }`}
-                  >
-                    <span className="text-xs font-semibold opacity-80">
-                      Tahmini Net Kâr
-                    </span>
-                    <span className="text-lg font-bold">
-                      {netProfit.toLocaleString("tr-TR")} ₺
-                    </span>
-                  </div>
-                </div>
-              </div>
             </div>
           )}
 
