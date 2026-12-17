@@ -158,7 +158,7 @@ function SatislarContent() {
   const scopedByStatus = useMemo(() => {
     return sales.filter((s) => {
       if (closedFilter === "0" && (s.closed || s.iptal)) return false;
-      if (closedFilter === "1" && !s.closed) return false;
+      if (closedFilter === "1" && (!s.closed || s.iptal)) return false;
       if (customerFilterId !== null && s.customerId !== customerFilterId) {
         return false;
       }
@@ -430,64 +430,66 @@ function SatislarContent() {
 
       {/* Filters Card: 6 SİDAŞ Stage Pills + Status Segmented Control + Instant Search */}
       <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
-        {/* 6 SİDAŞ Stage Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setStageFilter("all");
-              setPage(1);
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-              stageFilter === "all"
-                ? "border-[#0f294a] bg-[#0f294a] text-white"
-                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            <span>Tümü</span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[11px] ${
+        {/* 6 SİDAŞ Stage Filter Pills (only relevant for Aktif / Tümü) */}
+        {closedFilter !== "1" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setStageFilter("all");
+                setPage(1);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
                 stageFilter === "all"
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-200/80 text-slate-700"
+                  ? "border-[#0f294a] bg-[#0f294a] text-white"
+                  : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
               }`}
             >
-              {scopedByStatus.length}
-            </span>
-          </button>
-
-          {visibleStagePills.map((st) => {
-            const active = stageFilter === String(st.stageKey);
-            const count = stageCounts[st.stageKey] || 0;
-            return (
-              <button
-                key={st.stageKey}
-                type="button"
-                onClick={() => {
-                  setStageFilter(active ? "all" : String(st.stageKey));
-                  setPage(1);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-                  active ? st.pillActiveClass : st.badgeClass
+              <span>Tümü</span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[11px] ${
+                  stageFilter === "all"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-200/80 text-slate-700"
                 }`}
               >
-                <span>{st.label}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[11px] ${
-                    active
-                      ? "bg-white/25 text-white"
-                      : "bg-white/80 text-current"
+                {scopedByStatus.length}
+              </span>
+            </button>
+
+            {visibleStagePills.map((st) => {
+              const active = stageFilter === String(st.stageKey);
+              const count = stageCounts[st.stageKey] || 0;
+              return (
+                <button
+                  key={st.stageKey}
+                  type="button"
+                  onClick={() => {
+                    setStageFilter(active ? "all" : String(st.stageKey));
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
+                    active ? st.pillActiveClass : st.badgeClass
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{st.label}</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[11px] ${
+                      active
+                        ? "bg-white/25 text-white"
+                        : "bg-white/80 text-current"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Status Segmented Control + Instant Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+        <div className={`flex flex-wrap items-center justify-between gap-3 ${closedFilter !== "1" ? "pt-2 border-t border-slate-100" : ""}`}>
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
               {(
@@ -502,7 +504,16 @@ function SatislarContent() {
                   type="button"
                   onClick={() => {
                     setClosedFilter(opt.value);
+                    setStageFilter("all");
                     setPage(1);
+                    const sp = new URLSearchParams(searchParams.toString());
+                    sp.delete("kapali");
+                    sp.delete("agac");
+                    if (opt.value === "0") sp.set("durum", "aktif");
+                    else if (opt.value === "1") sp.set("durum", "tamam");
+                    else sp.set("durum", "tumu");
+                    const qs = sp.toString();
+                    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
                   }}
                   className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition ${
                     closedFilter === opt.value
