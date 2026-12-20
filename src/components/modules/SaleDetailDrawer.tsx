@@ -1867,8 +1867,11 @@ export function SaleDetailDrawer({
                       }
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 focus:border-blue-500 focus:outline-none"
                     >
-                      {filteredCustomers.length === 0 && (
+                      {filteredCustomers.length === 0 && !(!selectedCustomer && sale?.customerName && customerId === sale.customerId) && (
                         <option value={0}>Müşteri bulunamadı</option>
+                      )}
+                      {!selectedCustomer && sale?.customerName && customerId === sale.customerId && (
+                        <option value={customerId}>{sale.customerName}</option>
                       )}
                       {filteredCustomers.map((c) => (
                         <option key={c.id} value={c.id}>
