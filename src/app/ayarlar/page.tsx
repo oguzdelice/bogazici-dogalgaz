@@ -663,8 +663,8 @@ function CatalogsTab() {
             onClick={() => setSelectedKey(cat.key)}
             className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
               selectedKey === cat.key
-                ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
-                : "border-indigo-100 bg-indigo-50/60 text-indigo-800 hover:bg-indigo-100/80"
+                ? "border-[#0f294a] bg-[#0f294a] text-white shadow-xs"
+                : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
             }`}
           >
             {cat.label}
@@ -672,7 +672,7 @@ function CatalogsTab() {
               className={`rounded-full px-2 py-0.5 text-xs ${
                 selectedKey === cat.key
                   ? "bg-white/20 text-white"
-                  : "bg-white text-indigo-700"
+                  : "bg-white text-slate-700 border border-slate-200"
               }`}
             >
               {countsByKey[cat.key] || 0}
@@ -1241,7 +1241,7 @@ function AyarlarContent() {
   const effectiveTab: AyarlarTab = (() => {
     const resolved: AyarlarTab = isAyarlarTab(tabParam)
       ? tabParam
-      : manualTab ?? (isAdmin ? "kullanicilar" : "sifre");
+      : manualTab ?? "is-kodlari";
     return resolved === "kullanicilar" && !isAdmin ? "sifre" : resolved;
   })();
 

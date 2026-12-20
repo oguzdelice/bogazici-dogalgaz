@@ -768,12 +768,12 @@ function ReportView({ meta }: { meta: ReportMeta }) {
       </div>
 
       {/* Report switcher */}
-      <div className="flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white p-1 print:hidden">
+      <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1.5 print:hidden">
         {REPORTS.map((r) => (
           <Link
             key={r.key}
             href={`/raporlar?tur=${r.key}`}
-            className={`whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+            className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
               r.key === meta.key ? "bg-[#0f294a] text-white" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
@@ -877,11 +877,26 @@ function ReportView({ meta }: { meta: ReportMeta }) {
                 ) : (
                   report.rows.map((row, i) => (
                     <tr key={i} className="hover:bg-sky-50/40">
-                      {row.map((c, j) => (
-                        <td key={j} className={`px-2.5 py-2 align-top whitespace-normal break-words ${c.align === "right" ? "text-right tabular-nums" : ""}`}>
-                          <CellView cell={c} />
-                        </td>
-                      ))}
+                      {row.map((c, j) => {
+                        const hdr = (report.headers[j] || "").toLocaleLowerCase("tr-TR");
+                        const noWrap =
+                          hdr.includes("satış no") ||
+                          hdr.includes("fiş no") ||
+                          hdr.includes("belge no") ||
+                          hdr.includes("fiş türü") ||
+                          hdr.includes("ödeme cinsi") ||
+                          hdr === "tarih" ||
+                          hdr === "cins" ||
+                          hdr === "vade";
+                        return (
+                          <td
+                            key={j}
+                            className={`px-2.5 py-2 align-top ${noWrap ? "whitespace-nowrap" : "whitespace-normal break-words"} ${c.align === "right" ? "text-right tabular-nums" : ""}`}
+                          >
+                            <CellView cell={c} />
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))
                 )}

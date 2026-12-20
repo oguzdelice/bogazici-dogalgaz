@@ -1179,7 +1179,7 @@ function MusterilerContent() {
                   value={form.mobile}
                   onChange={(e) => setForm({ ...form, mobile: formatPhoneTR(e.target.value) })}
                   placeholder="0533 123 45 56"
-                  className={`${inputCls} max-w-[180px] font-mono tracking-wide`}
+                  className={`${inputCls} font-mono tracking-wide`}
                 />
               </div>
 
@@ -1194,7 +1194,7 @@ function MusterilerContent() {
                   value={form.isTel}
                   onChange={(e) => setForm({ ...form, isTel: formatPhoneTR(e.target.value) })}
                   placeholder="0346 123 45 56"
-                  className={`${inputCls} max-w-[180px] font-mono tracking-wide`}
+                  className={`${inputCls} font-mono tracking-wide`}
                 />
               </div>
 
@@ -1233,7 +1233,7 @@ function MusterilerContent() {
                   value={form.tcKimlikNo}
                   onChange={(e) => setForm({ ...form, tcKimlikNo: formatTcKimlik(e.target.value) })}
                   placeholder="11 haneli T.C."
-                  className={`${inputCls} max-w-[165px] font-mono tracking-wide`}
+                  className={`${inputCls} font-mono tracking-wide`}
                 />
               </div>
 
@@ -1317,7 +1317,7 @@ function MusterilerContent() {
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4 pb-2">
               <button
                 type="submit"
                 disabled={saving}

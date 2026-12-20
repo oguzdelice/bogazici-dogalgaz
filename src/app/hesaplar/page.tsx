@@ -1982,46 +1982,46 @@ function HesaplarContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => openVoucherModal("Tahsilat Fişi")}
-            className="inline-flex h-9 items-center rounded-md bg-emerald-700 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
           >
             + Tahsilat
           </button>
           <button
             type="button"
             onClick={() => openVoucherModal("Ödeme Fişi")}
-            className="inline-flex h-9 items-center rounded-md bg-rose-700 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-rose-800"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-rose-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-rose-800"
           >
             - Ödeme
           </button>
           <button
             type="button"
             onClick={() => openDebitModal(undefined, "debit")}
-            className="inline-flex h-9 items-center rounded-md bg-amber-700 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-amber-800"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-amber-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-amber-800"
           >
             Borçlandırma
           </button>
           <button
             type="button"
             onClick={() => openDebitModal(undefined, "credit")}
-            className="inline-flex h-9 items-center rounded-md bg-sky-700 px-3.5 text-sm font-semibold text-white transition-colors hover:bg-sky-800"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-sky-700 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-sky-800"
           >
             Alacaklandırma
           </button>
           <button
             type="button"
             onClick={openInstrumentModal}
-            className="inline-flex h-9 items-center rounded-md bg-[#0f294a] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#173a66]"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md bg-[#0f294a] px-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#173a66]"
           >
             + Çek / Senet
           </button>
           <button
             type="button"
             onClick={() => openCiroModal()}
-            className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             Ciro Et
           </button>

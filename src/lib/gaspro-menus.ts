@@ -98,8 +98,8 @@ export const MAIN_NAV_ITEMS: MainNavItem[] = [
     href: "/kataloglar",
     children: [
       { id: "katalog-is-kodlari", label: "Satış Kodları & İş Adımları", href: "/ayarlar?sekme=is-kodlari" },
-      { id: "katalog-tanim", label: "Katalog Tanımları", href: "/kataloglar" },
-      { id: "katalog-kullanici", label: "Kullanıcı Yönetimi", href: "/ayarlar" },
+      { id: "katalog-tanim", label: "Katalog Tanımları", href: "/ayarlar?sekme=tanimlar" },
+      { id: "katalog-kullanici", label: "Kullanıcı Yönetimi", href: "/ayarlar?sekme=kullanicilar" },
     ],
   },
   {

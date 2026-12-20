@@ -511,7 +511,13 @@ export function SaleDetailDrawer({
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase();
-    if (!q) return customers.slice(0, 120);
+    if (!q) {
+      const top = customers.slice(0, 120);
+      if (selectedCustomer && !top.some((c) => c.id === selectedCustomer.id)) {
+        return [selectedCustomer, ...top];
+      }
+      return top;
+    }
     return customers
       .filter(
         (c) =>
@@ -523,7 +529,7 @@ export function SaleDetailDrawer({
           (c.neighborhood || "").toLowerCase().includes(q)
       )
       .slice(0, 120);
-  }, [customers, customerQuery]);
+  }, [customers, customerQuery, selectedCustomer]);
 
   const filteredStocks = useMemo(() => {
     const q = stockSearch.trim().toLowerCase();
@@ -1991,7 +1997,7 @@ export function SaleDetailDrawer({
                     <label className="mb-1 block text-xs font-semibold text-slate-600">
                       Satış Şekli
                     </label>
-                    <div className="flex h-11 items-center justify-center rounded-xl border border-blue-600 bg-blue-600 px-4 text-sm font-bold text-white shadow-xs">
+                    <div className="flex h-11 items-center justify-center rounded-xl border border-[#0f294a] bg-[#0f294a] px-4 text-sm font-bold text-white shadow-xs">
                       Senetle Vadeli Satış
                     </div>
                   </div>

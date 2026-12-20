@@ -42,10 +42,18 @@ function pathMatches(href: string, pathname: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function isNavItemActive(item: MainNavItem, pathname: string): boolean {
-  if (pathMatches(item.href, pathname)) return true;
-  return (item.children || []).some(
-    (c) => !SHARED_PATHS.includes(pathOf(c.href)) && pathMatches(c.href, pathname)
+function isNavItemActive(
+  item: MainNavItem,
+  pathname: string,
+  sp: { get(name: string): string | null }
+): boolean {
+  if (!SHARED_PATHS.includes(pathOf(item.href)) && pathMatches(item.href, pathname)) {
+    return true;
+  }
+  return (item.children || []).some((c) =>
+    SHARED_PATHS.includes(pathOf(c.href))
+      ? isHrefActive(c.href, pathname, sp)
+      : pathMatches(c.href, pathname)
   );
 }
 
@@ -70,7 +78,10 @@ function isHrefActive(
 }
 
 function cleanStepLabel(label: string): string {
-  return label.replace(/\s*\[[A-Za-zÇĞİÖŞÜçğıöşü]\]/g, "").trim();
+  return label
+    .replace(/\s*\[[A-Za-zÇĞİÖŞÜçğıöşü]\]/g, "")
+    .replace(/\s*Tarihi$/i, "")
+    .trim();
 }
 
 export function GasProShell({ children }: { children: React.ReactNode }) {
@@ -274,7 +285,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       {/* Legacy menu.aspx 1:1 expandable navigation */}
       <nav aria-label="Ana menü" className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
         {MAIN_NAV_ITEMS.map((item) => {
-          const isActive = isNavItemActive(item, pathname);
+          const isActive = isNavItemActive(item, pathname, searchParams);
           const showBadge = item.badgeKey === "activeSales";
           const hasChildren = !!item.children && item.children.length > 0;
           const isOpen = hasChildren ? (expanded[item.id] ?? isActive) : false;
@@ -453,7 +464,7 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
             >
               Menü
             </button>
-            <span className="inline-flex items-center truncate rounded-md bg-[#0f294a] px-3 py-1.5 text-xs font-bold text-white sm:text-sm">
+            <span className={`inline-flex items-center truncate rounded-md bg-[#0f294a] px-3 py-1.5 text-xs font-bold text-white sm:text-sm ${sidebarOpen ? "lg:hidden" : ""}`}>
               <span className="truncate">Boğaziçi Doğalgaz</span>
             </span>
           </div>
