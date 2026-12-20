@@ -1276,6 +1276,9 @@ function FirmalarContent() {
                 const fmtNum = (n: number) =>
                   n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+                const stripInternalTags = (text?: string | null): string =>
+                  (text || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim();
+
                 const exportCompanyLedger = () => {
                   exportRowsToCsv(
                     `cari-hesap-dokumu-${historyTarget.unvan.toLowerCase().replace(/\s+/g, "-")}`,
@@ -1315,7 +1318,7 @@ function FirmalarContent() {
                               <td>${esc(r.makbuzNo || "-")}</td>
                               <td>${esc(r.belgeNo || "-")}</td>
                               <td>${esc(r.satisNo || "-")}</td>
-                              <td>${esc(r.aciklama)}</td>
+                              <td>${esc(stripInternalTags(r.aciklama) || "-")}</td>
                               <td style="text-align:right">${esc(fmtNum(r.borc))}</td>
                               <td style="text-align:right">${esc(fmtNum(r.alacak))}</td>
                               <td style="text-align:right"><b>${esc(fmtNum(r.bakiye))}</b></td>
@@ -1376,7 +1379,7 @@ function FirmalarContent() {
                                     </td>
                                     <td className="px-3 py-2 text-slate-600">
                                       {isCiro ? "Cirodan — " : ""}
-                                      {v.aciklama || "-"}
+                                      {stripInternalTags(v.aciklama) || "-"}
                                     </td>
                                   </tr>
                                 );
@@ -1471,7 +1474,7 @@ function FirmalarContent() {
                                       "-"
                                     )}
                                   </td>
-                                  <td className="px-3 py-2 text-slate-800">{r.aciklama}</td>
+                                  <td className="px-3 py-2 text-slate-800">{stripInternalTags(r.aciklama) || "-"}</td>
                                   <td className="px-3 py-2 text-right font-semibold text-slate-900 whitespace-nowrap">
                                     {fmtNum(r.borc)}
                                   </td>

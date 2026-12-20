@@ -12,6 +12,10 @@ import type { AccountItem, AccountVoucher, SalePaymentRow } from "@/types/gaspro
 
 const PAGE_SIZE = 50;
 
+function stripInternalTags(text?: string | null): string {
+  return (text || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim();
+}
+
 type TabKey = "kasa" | "cari" | "cek" | "hareketler";
 
 type VoucherKind =
@@ -2515,8 +2519,8 @@ function HesaplarContent() {
                             </td>
                             <td className="px-4 py-3">
                               <div className="font-semibold text-slate-900">{cp}</div>
-                              {v.aciklama && (
-                                <div className="text-xs text-slate-500">{v.aciklama}</div>
+                              {stripInternalTags(v.aciklama) && (
+                                <div className="text-xs text-slate-500">{stripInternalTags(v.aciklama)}</div>
                               )}
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
@@ -3005,24 +3009,27 @@ function HesaplarContent() {
                                 );
                               })()}
                             </div>
-                            {(v.aciklama || v.satisNo || v.belgeNo) && (
-                              <div className="mt-0.5 text-xs text-slate-500">
-                                {v.belgeNo ? `Belge #${v.belgeNo}` : ""}
-                                {v.belgeNo && (v.satisNo || v.aciklama) ? " • " : ""}
-                                {v.satisNo ? (
-                                  <Link
-                                    href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
-                                    className="font-mono font-semibold text-blue-600 hover:underline"
-                                  >
-                                    Satış #{v.satisNo}
-                                  </Link>
-                                ) : (
-                                  ""
-                                )}
-                                {v.satisNo && v.aciklama ? " • " : ""}
-                                {v.aciklama || ""}
-                              </div>
-                            )}
+                            {(() => {
+                              const cleanAciklama = stripInternalTags(v.aciklama);
+                              return (cleanAciklama || v.satisNo || v.belgeNo) ? (
+                                <div className="mt-0.5 text-xs text-slate-500">
+                                  {v.belgeNo ? `Belge #${v.belgeNo}` : ""}
+                                  {v.belgeNo && (v.satisNo || cleanAciklama) ? " • " : ""}
+                                  {v.satisNo ? (
+                                    <Link
+                                      href={`/satislar?ara=${encodeURIComponent(v.satisNo)}`}
+                                      className="font-mono font-semibold text-blue-600 hover:underline"
+                                    >
+                                      Satış #{v.satisNo}
+                                    </Link>
+                                  ) : (
+                                    ""
+                                  )}
+                                  {v.satisNo && cleanAciklama ? " • " : ""}
+                                  {cleanAciklama}
+                                </div>
+                              ) : null;
+                            })()}
                           </td>
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
@@ -3888,7 +3895,7 @@ function HesaplarContent() {
                             <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
                               {v.odemeCinsi || "-"}
                             </td>
-                            <td className="px-4 py-2.5 text-slate-700">{v.aciklama || "-"}</td>
+                            <td className="px-4 py-2.5 text-slate-700">{stripInternalTags(v.aciklama) || "-"}</td>
                             <td
                               className={`px-4 py-2.5 text-right font-bold whitespace-nowrap ${
                                 debit

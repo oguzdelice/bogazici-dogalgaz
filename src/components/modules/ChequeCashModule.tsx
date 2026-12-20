@@ -11,6 +11,10 @@ function formatDateTR(val?: string | null): string {
   return trimmed;
 }
 
+function stripInternalTags(text?: string | null): string {
+  return (text || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim();
+}
+
 export function ChequeCashModule({ slug, title }: { slug: string; title: string }) {
   const { data, refresh, showToast } = useGasPro();
   const [todayIso] = useState(() => new Date().toISOString().slice(0, 10));
@@ -306,7 +310,7 @@ export function ChequeCashModule({ slug, title }: { slug: string; title: string 
                   <td className="px-4 py-2.5 whitespace-nowrap">{formatDateTR(v.fisTarihi)}</td>
                   <td className="px-4 py-2.5 font-semibold text-sky-800 whitespace-nowrap">{v.fisTuru}</td>
                   <td className="px-4 py-2.5 whitespace-nowrap">{v.musteriAdi || v.firmaAdi || "-"}</td>
-                  <td className="px-4 py-2.5 text-slate-600">{v.aciklama || "-"}</td>
+                  <td className="px-4 py-2.5 text-slate-600">{stripInternalTags(v.aciklama) || "-"}</td>
                   <td className="px-4 py-2.5 text-right font-bold whitespace-nowrap">
                     {v.toplamTutar.toLocaleString("tr-TR")}
                   </td>

@@ -773,10 +773,15 @@ function JobCodesWorkflowTab() {
         const nm = (c.name || "").trim();
         const m = desc.match(/Kod:\s*(\d+)/i);
         const nameIsNum = /^\d+$/.test(nm);
-        const code = m ? m[1] : nameIsNum ? nm : nm;
+        const code = m ? m[1] : nameIsNum ? nm : "";
         const numCode = /^\d+$/.test(code) ? Number(code) : Number.MAX_SAFE_INTEGER;
-        const title = nameIsNum ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm : nm;
-        const steps = getStepsForSaleCode(code, allCatalogs);
+        let rawTitle = nameIsNum ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() : nm;
+        if (code) {
+          const escapedCode = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          rawTitle = rawTitle.replace(new RegExp(`^${escapedCode}\\s*[-—:|]\\s*`), "").trim();
+        }
+        const title = rawTitle === code ? "" : rawTitle;
+        const steps = getStepsForSaleCode(code || title, allCatalogs);
         return {
           id: c.id,
           code,
@@ -948,17 +953,25 @@ function JobCodesWorkflowTab() {
   };
 
   const handleDeleteJobCode = (item: (typeof jobCodes)[number]) => {
+    const displayLabel =
+      item.code && item.title
+        ? `Kod: ${item.code} — ${item.title}`
+        : item.code
+        ? `Kod: ${item.code}`
+        : item.title;
     confirmDelete(
-      `"Kod: ${item.code} — ${item.title}" iş kodunu silmek istediğinize emin misiniz?`,
+      `"${displayLabel}" iş kodunu silmek istediğinize emin misiniz?`,
       async () => {
         try {
           const res = await fetch(`/api/gaspro/catalogs?id=${item.id}`, {
             method: "DELETE",
           });
           if (!res.ok) throw new Error("İş kodu silinemedi.");
-          const customSteps = allCatalogs.find(
-            (c) => c.catalogKey === "is_kodu_adimlari" && c.name.trim() === item.code
-          );
+          const customSteps = item.code
+            ? allCatalogs.find(
+                (c) => c.catalogKey === "is_kodu_adimlari" && c.name.trim() === item.code
+              )
+            : undefined;
           if (customSteps) {
             await fetch(`/api/gaspro/catalogs?id=${customSteps.id}`, { method: "DELETE" });
           }
@@ -1173,10 +1186,14 @@ function JobCodesWorkflowTab() {
             >
               <div className="space-y-1.5 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-800">
-                    Kod: {item.code}
-                  </span>
-                  <span className="text-sm font-bold text-slate-900">{item.title}</span>
+                  {item.code && (
+                    <span className="inline-flex rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-800">
+                      Kod: {item.code}
+                    </span>
+                  )}
+                  {item.title && (
+                    <span className="text-sm font-bold text-slate-900">{item.title}</span>
+                  )}
                   <span className="text-xs text-slate-500">({item.steps.length} adım)</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">

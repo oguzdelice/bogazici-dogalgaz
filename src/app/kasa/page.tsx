@@ -499,7 +499,7 @@ function KasaContent() {
                             #{v.satisNo}
                           </Link>
                         )}
-                        {v.aciklama || (!v.satisNo ? "-" : "")}
+                        {(v.aciklama || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim() || (!v.satisNo ? "-" : "")}
                       </td>
                       <td
                         className={`px-5 py-3 text-right font-bold whitespace-nowrap ${

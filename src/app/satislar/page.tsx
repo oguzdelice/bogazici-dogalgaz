@@ -34,6 +34,23 @@ function closedFilterFromUrl(
   return "0";
 }
 
+function formatSaleCodeLabel(
+  saleCode?: string | null,
+  satisIsAdi?: string | null,
+  fallback = ""
+): string {
+  const code = (saleCode || "").trim();
+  const name = (satisIsAdi || "").trim();
+  if (code && name) {
+    const codeLow = code.toLocaleLowerCase("tr-TR");
+    const nameLow = name.toLocaleLowerCase("tr-TR");
+    if (codeLow.includes(nameLow)) return code;
+    if (nameLow.includes(codeLow)) return name;
+    return `${code} — ${name}`;
+  }
+  return code || name || fallback;
+}
+
 function SatislarContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -349,9 +366,7 @@ function SatislarContent() {
             formatDateTR(s.saleDate),
             s.customerName,
             s.phone || "",
-            s.saleCode && s.satisIsAdi && !s.satisIsAdi.startsWith(s.saleCode)
-              ? `${s.saleCode} — ${s.satisIsAdi}`
-              : s.saleCode || s.satisIsAdi || "",
+            formatSaleCodeLabel(s.saleCode, s.satisIsAdi, ""),
             s.ustasi || "",
             getStageDef(s.stageCode).label,
             s.igdasProjectCode || "",
@@ -662,9 +677,7 @@ function SatislarContent() {
 
                       <td className="px-4 py-3.5 align-middle">
                         <div className="font-medium text-slate-800">
-                          {s.saleCode && s.satisIsAdi && !s.satisIsAdi.startsWith(s.saleCode)
-                            ? `${s.saleCode} — ${s.satisIsAdi}`
-                            : s.saleCode || s.satisIsAdi || "-"}
+                          {formatSaleCodeLabel(s.saleCode, s.satisIsAdi, "-")}
                         </div>
                         <div className="text-xs text-slate-500">
                           {s.ustasi || "Usta atanmadı"} •{" "}

@@ -682,38 +682,24 @@ export function SaleDetailDrawer({
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase();
-    if (!q) {
-      const top = customers.slice(0, 120);
-      if (selectedCustomer && !top.some((c) => c.id === selectedCustomer.id)) {
-        return [selectedCustomer, ...top];
-      }
-      return top;
+    const list = !q
+      ? customers.slice(0, 120)
+      : customers
+          .filter(
+            (c) =>
+              c.fullName.toLowerCase().includes(q) ||
+              (c.mobile || "").toLowerCase().includes(q) ||
+              (c.phone || "").toLowerCase().includes(q) ||
+              (c.aboneNo || "").toLowerCase().includes(q) ||
+              (c.tcKimlikNo || "").toLowerCase().includes(q) ||
+              (c.neighborhood || "").toLowerCase().includes(q)
+          )
+          .slice(0, 120);
+    if (selectedCustomer && !list.some((c) => c.id === selectedCustomer.id)) {
+      return [selectedCustomer, ...list];
     }
-    return customers
-      .filter(
-        (c) =>
-          c.fullName.toLowerCase().includes(q) ||
-          (c.mobile || "").toLowerCase().includes(q) ||
-          (c.phone || "").toLowerCase().includes(q) ||
-          (c.aboneNo || "").toLowerCase().includes(q) ||
-          (c.tcKimlikNo || "").toLowerCase().includes(q) ||
-          (c.neighborhood || "").toLowerCase().includes(q)
-      )
-      .slice(0, 120);
+    return list;
   }, [customers, customerQuery, selectedCustomer]);
-
-  const filteredStocks = useMemo(() => {
-    const q = stockSearch.trim().toLowerCase();
-    if (!q) return stocks.slice(0, 120);
-    return stocks
-      .filter(
-        (s) =>
-          s.name.toLowerCase().includes(q) ||
-          s.code.toLowerCase().includes(q) ||
-          (s.group1 || "").toLowerCase().includes(q)
-      )
-      .slice(0, 120);
-  }, [stocks, stockSearch]);
 
   const selectedStockItem = useMemo(
     () =>
@@ -722,6 +708,24 @@ export function SaleDetailDrawer({
         : null,
     [stocks, newMat.stokKodu]
   );
+
+  const filteredStocks = useMemo(() => {
+    const q = stockSearch.trim().toLowerCase();
+    const list = !q
+      ? stocks.slice(0, 120)
+      : stocks
+          .filter(
+            (s) =>
+              s.name.toLowerCase().includes(q) ||
+              s.code.toLowerCase().includes(q) ||
+              (s.group1 || "").toLowerCase().includes(q)
+          )
+          .slice(0, 120);
+    if (selectedStockItem && !list.some((s) => s.code === selectedStockItem.code)) {
+      return [selectedStockItem, ...list];
+    }
+    return list;
+  }, [stocks, stockSearch, selectedStockItem]);
 
   // Past collections for this sale
   const saleVouchers = useMemo(() => {
@@ -2687,7 +2691,10 @@ export function SaleDetailDrawer({
                                 Senet
                               </span>
                               <span className="text-slate-500">
-                                {v.aciklama || v.fisNo}
+                                {(v.aciklama || "")
+                                  .replace(/\s*\[(?:CİRO|CIRO)\s*:[^\]]*\]/gi, "")
+                                  .replace(/\s*\[(?:TAHSİL EDİLDİ|TAHSIL EDILDI)\]/gi, "")
+                                  .trim() || v.fisNo}
                               </span>
                             </div>
                             <span

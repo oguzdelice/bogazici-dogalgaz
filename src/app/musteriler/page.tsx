@@ -1837,6 +1837,8 @@ function MusterilerContent() {
                             .replace(/</g, "&lt;")
                             .replace(/>/g, "&gt;")
                             .replace(/"/g, "&quot;");
+                        const stripInternalTags = (text?: string | null): string =>
+                          (text || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim();
                         const rowsHtml =
                           ledgerData.rows.length === 0
                             ? `<tr><td colspan="9" style="text-align:center;color:#64748b">Kayıtlı cari hareketi bulunmuyor.</td></tr>`
@@ -1848,7 +1850,7 @@ function MusterilerContent() {
                                     <td>${esc(hesapAdi)}</td>
                                     <td>${esc(v.odemeCinsi || "-")}</td>
                                     <td>${esc(v.satisNo || "-")}</td>
-                                    <td>${esc(v.aciklama || v.fisTuru || "-")}</td>
+                                    <td>${esc(stripInternalTags(v.aciklama) || v.fisTuru || "-")}</td>
                                     <td style="text-align:right">${esc(formatMoney(borc))}</td>
                                     <td style="text-align:right">${esc(formatMoney(alacak))}</td>
                                     <td style="text-align:right"><b>${esc(formatMoney(bakiye))}</b></td>
@@ -1926,7 +1928,7 @@ function MusterilerContent() {
                                 )}
                               </td>
                               <td className="py-2.5 pr-3 text-slate-700">
-                                {v.aciklama || v.fisTuru || "-"}
+                                {(v.aciklama || "").replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim() || v.fisTuru || "-"}
                               </td>
                               <td className="py-2.5 pr-3 text-right font-medium text-amber-700 whitespace-nowrap">
                                 {formatMoney(borc)}

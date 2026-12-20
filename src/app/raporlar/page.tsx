@@ -219,7 +219,7 @@ function buildReport(
           partyCell(v.musteriAdi, v.firmaAdi),
           v.satisNo ? { v: v.satisNo, href: saleHref(v.satisNo) } : { v: "-" },
           { v: v.odemeCinsi || "-" },
-          { v: v.aciklama || "-" },
+          { v: v.aciklama?.replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim() || "-" },
           { v: out ? "" : tl(amt), align: "right" },
           { v: out ? tl(amt) : "", align: "right" },
         ];
@@ -1066,7 +1066,7 @@ function buildReport(
           { v: r.kategori, badge: r.tone },
           { v: r.belgeNo, bold: true },
           r.muhatap,
-          { v: r.aciklama },
+          { v: r.aciklama.replace(/\s*\[(?:CİRO:[^\]]*|TAHSİL EDİLDİ)\]/gi, "").trim() || "-" },
           { v: r.gelir > 0 ? tl(r.gelir) : "", align: "right", bold: r.gelir > 0 },
           { v: r.gider > 0 ? tl(r.gider) : "", align: "right", bold: r.gider > 0 },
         ]),
