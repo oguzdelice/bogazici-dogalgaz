@@ -1014,12 +1014,14 @@ export function SaleDetailDrawer({
       }
     }
 
+    const activeUserName = currentUser?.fullName || currentUser?.username || "";
     const nextSteps = steps.map((row, idx) =>
       idx === index
         ? {
             ...row,
             tamamlandi: nextDone,
             tarih: nextDone ? row.tarih || todayISO() : row.tarih,
+            isiYapan: nextDone ? row.isiYapan.trim() || activeUserName : row.isiYapan,
           }
         : row
     );
@@ -2091,7 +2093,7 @@ export function SaleDetailDrawer({
               },
               {
                 id: "adimlar",
-                label: `4. Satış Adımları (${completedStepsCount}/${steps.length})`,
+                label: `4. İş Adımları (${completedStepsCount}/${steps.length})`,
               },
               {
                 id: "fatura",
