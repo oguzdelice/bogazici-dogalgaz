@@ -396,13 +396,13 @@ function KasaContent() {
                   const amt = v.toplamTutar || v.tutar || 0;
                   return (
                     <tr key={v.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3 whitespace-nowrap! text-slate-600">
-                        {formatDateTR(v.fisTarihi)}
+                      <td className="px-5 py-3 text-slate-600">
+                        <span className="whitespace-nowrap">{formatDateTR(v.fisTarihi)}</span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap!">
-                        {v.fisNo}
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">
+                        <span className="whitespace-nowrap">{v.fisNo}</span>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap!">
+                      <td className="px-4 py-3">
                         <span
                           className={`inline-flex whitespace-nowrap items-center rounded px-2 py-0.5 text-xs font-semibold ${
                             inflow
