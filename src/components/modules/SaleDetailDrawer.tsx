@@ -476,7 +476,12 @@ export function SaleDetailDrawer({
       const nameIsNum = /^\d+$/.test(nm);
       const code = descCodeMatch ? descCodeMatch[1] : nameIsNum ? nm : "";
       const numCode = code ? Number(code) : Number.MAX_SAFE_INTEGER;
-      const title = nameIsNum ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm : nm;
+      const rawTitle = nameIsNum
+        ? desc.replace(/^Kod:\s*\d+\s*\|?\s*/i, "").trim() || nm
+        : nm;
+      const title = code
+        ? rawTitle.replace(new RegExp(`^${code}\\s*[-—:|]\\s*`), "").trim() || rawTitle
+        : rawTitle;
       const displayName = code ? `Kod: ${code} — ${title}` : title;
       return {
         code: code || nm,
@@ -2224,8 +2229,10 @@ export function SaleDetailDrawer({
                       {!jobTypeOptions.some((j) => j.code === saleCode) &&
                         saleCode && (
                           <option value={saleCode}>
-                            {saleCode}
-                            {satisIsAdi ? ` — ${satisIsAdi}` : ""}
+                            {satisIsAdi &&
+                            !saleCode.toLocaleLowerCase("tr-TR").includes(satisIsAdi.toLocaleLowerCase("tr-TR"))
+                              ? `${saleCode} — ${satisIsAdi}`
+                              : saleCode}
                           </option>
                         )}
                       {jobTypeOptions.map((j) => (
