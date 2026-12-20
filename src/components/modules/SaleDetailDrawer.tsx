@@ -727,7 +727,7 @@ export function SaleDetailDrawer({
     return list;
   }, [stocks, stockSearch, selectedStockItem]);
 
-  // Past collections for this sale
+  // Past collections & vouchers for this sale
   const saleVouchers = useMemo(() => {
     const targetNo = activeSale?.saleNo || saleNo;
     if (!targetNo) return [];
@@ -735,6 +735,43 @@ export function SaleDetailDrawer({
       (v) => v.satisNo && v.satisNo.toLowerCase() === targetNo.toLowerCase()
     );
   }, [accountVouchers, activeSale?.saleNo, saleNo]);
+
+  const customerSaleVouchers = useMemo(() => {
+    const allowedTypes = new Set([
+      "borçlandırma fişi",
+      "tahsilat fişi",
+      "alacaklandırma fişi",
+      "çek girişi",
+      "senet girişi",
+    ]);
+    return saleVouchers.filter((v) => {
+      const tur = (v.fisTuru || "").toLocaleLowerCase("tr-TR").trim();
+      if (
+        tur.includes("usta") ||
+        tur.includes("hakediş") ||
+        tur.includes("hakedis") ||
+        tur.includes("ödeme") ||
+        tur.includes("odeme") ||
+        tur.includes("gider")
+      ) {
+        return false;
+      }
+      return allowedTypes.has(tur);
+    });
+  }, [saleVouchers]);
+
+  const ustaHakedisVouchers = useMemo(
+    () =>
+      saleVouchers.filter((v) => {
+        const tur = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+        return (
+          tur.includes("usta") ||
+          tur.includes("hakediş") ||
+          tur.includes("hakedis")
+        );
+      }),
+    [saleVouchers]
+  );
 
   // Calculations (entered material prices are KDV-included)
   const matGrand = useMemo(
@@ -747,10 +784,10 @@ export function SaleDetailDrawer({
   const remainingAmount = Math.max(0, effectiveTotalAmount - paidAmount);
   const hasDebitVoucher = useMemo(
     () =>
-      saleVouchers.some((v) =>
+      customerSaleVouchers.some((v) =>
         (v.fisTuru || "").toLocaleLowerCase("tr-TR").includes("borç")
       ),
-    [saleVouchers]
+    [customerSaleVouchers]
   );
   const completedStepsCount = steps.filter((s) => s.tamamlandi).length;
   const allStepsCompleted =
@@ -759,6 +796,52 @@ export function SaleDetailDrawer({
     () => payments.reduce((sum, p) => sum + p.tutar, 0),
     [payments]
   );
+
+  const installmentAllocations = useMemo(() => {
+    const explicitPaidSum = payments.reduce(
+      (sum, p) => (p.odendi ? sum + Math.max(0, Math.round(p.tutar || 0)) : sum),
+      0
+    );
+    let remainingPool = Math.max(0, Math.round(paidAmount) - explicitPaidSum);
+    const result: Array<{
+      paidPortion: number;
+      remainingPortion: number;
+      isFullyPaid: boolean;
+      isPartiallyPaid: boolean;
+    }> = [];
+
+    for (const p of payments) {
+      const rowAmount = Math.max(0, Math.round(p.tutar || 0));
+      if (p.odendi) {
+        result.push({
+          paidPortion: rowAmount,
+          remainingPortion: 0,
+          isFullyPaid: true,
+          isPartiallyPaid: false,
+        });
+        continue;
+      }
+      const paidPortion = Math.min(rowAmount, remainingPool);
+      remainingPool = Math.max(0, remainingPool - paidPortion);
+      const remainingPortion = Math.max(0, rowAmount - paidPortion);
+      const isFullyPaid = rowAmount > 0 && remainingPortion === 0;
+      const isPartiallyPaid = paidPortion > 0 && remainingPortion > 0;
+      result.push({
+        paidPortion,
+        remainingPortion,
+        isFullyPaid,
+        isPartiallyPaid,
+      });
+    }
+
+    return result;
+  }, [payments, paidAmount]);
+
+  const stripVoucherTags = (text?: string) =>
+    (text || "")
+      .replace(/\s*\[(?:CİRO|CIRO)\s*:[^\]]*\]/gi, "")
+      .replace(/\s*\[(?:TAHSİL EDİLDİ|TAHSIL EDILDI)\]/gi, "")
+      .trim();
 
   // Invoice line calculations (workmanship / no-material jobs have no KDV breakdown)
   const invoiceSummary = useMemo(() => {
@@ -1517,8 +1600,9 @@ export function SaleDetailDrawer({
   // Taksit / Senet satırından doğrudan tahsilat alma (ör. 1. taksiti bugünden tahsil etme)
   const handleCollectInstallment = async (idx: number) => {
     const row = payments[idx];
-    if (!row || row.odendi) return;
-    const amount = Math.round(row.tutar || 0);
+    const alloc = installmentAllocations[idx];
+    if (!row || row.odendi || alloc?.isFullyPaid) return;
+    const amount = alloc ? alloc.remainingPortion : Math.round(row.tutar || 0);
     if (!Number.isFinite(amount) || amount <= 0) {
       showToast("Tahsil edilecek taksit tutarı 0'dan büyük olmalıdır.");
       return;
@@ -2500,7 +2584,13 @@ export function SaleDetailDrawer({
                         </tr>
                       ) : (
                         payments.map((p, idx) => {
-                          const isPaid = Boolean(p.odendi);
+                          const alloc = installmentAllocations[idx] ?? {
+                            paidPortion: p.odendi ? Math.round(p.tutar || 0) : 0,
+                            remainingPortion: p.odendi ? 0 : Math.round(p.tutar || 0),
+                            isFullyPaid: Boolean(p.odendi),
+                            isPartiallyPaid: false,
+                          };
+                          const isPaid = Boolean(p.odendi) || alloc.isFullyPaid;
                           const isBusy = collectingRowId === p.id;
                           return (
                             <tr
@@ -2608,14 +2698,33 @@ export function SaleDetailDrawer({
                                     Tahsil Edildi
                                   </span>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy || p.tutar <= 0}
-                                    onClick={() => handleCollectInstallment(idx)}
-                                    className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
-                                  >
-                                    {isBusy ? "İşleniyor..." : "Tahsil Et"}
-                                  </button>
+                                  <div className="inline-flex flex-col items-center gap-1">
+                                    {alloc.isPartiallyPaid && (
+                                      <span className="inline-flex items-center rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                        Kısmi:{" "}
+                                        {alloc.paidPortion.toLocaleString(
+                                          "tr-TR"
+                                        )}{" "}
+                                        ₺ ödendi (Kalan:{" "}
+                                        {alloc.remainingPortion.toLocaleString(
+                                          "tr-TR"
+                                        )}{" "}
+                                        ₺)
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={
+                                        isBusy || alloc.remainingPortion <= 0
+                                      }
+                                      onClick={() =>
+                                        handleCollectInstallment(idx)
+                                      }
+                                      className="inline-flex h-8 items-center rounded-md bg-emerald-700 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+                                    >
+                                      {isBusy ? "İşleniyor..." : "Tahsil Et"}
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                               <td className="px-3 py-2 text-center">
@@ -2669,22 +2778,38 @@ export function SaleDetailDrawer({
                           </>
                         )}
                     </div>
-                    <div className="font-bold text-[#0f294a]">
-                      Toplam Senet Planı ({payments.length} Taksit):{" "}
-                      {Math.round(payPlanTotal).toLocaleString("tr-TR")} ₺
+                    <div className="flex flex-wrap items-center gap-2 font-bold text-[#0f294a]">
+                      <span>
+                        Toplam Plan:{" "}
+                        {Math.round(payPlanTotal).toLocaleString("tr-TR")} ₺
+                      </span>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-emerald-700">
+                        Ödenen:{" "}
+                        {Math.round(paidAmount).toLocaleString("tr-TR")} ₺
+                      </span>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-amber-700">
+                        Kalan:{" "}
+                        {Math.max(
+                          0,
+                          Math.round(payPlanTotal - paidAmount)
+                        ).toLocaleString("tr-TR")}{" "}
+                        ₺
+                      </span>
                     </div>
                   </div>
                 )}
 
                 {/* Cari & Tahsilat Fişleri Özeti */}
-                {saleVouchers.length > 0 && (
+                {customerSaleVouchers.length > 0 && (
                   <div className="border-t border-slate-100 pt-3">
                     <div className="mb-2 text-xs font-semibold text-slate-500">
                       Bu İş İçin Kesilen Cari &amp; Senet Tahsilat Fişleri (
-                      {saleVouchers.length})
+                      {customerSaleVouchers.length})
                     </div>
                     <div className="space-y-1.5">
-                      {saleVouchers.slice(0, 8).map((v) => {
+                      {customerSaleVouchers.slice(0, 8).map((v) => {
                         const isDebit = (v.fisTuru || "")
                           .toLocaleLowerCase("tr-TR")
                           .includes("borç");
@@ -2710,10 +2835,7 @@ export function SaleDetailDrawer({
                                 Senet
                               </span>
                               <span className="text-slate-500">
-                                {(v.aciklama || "")
-                                  .replace(/\s*\[(?:CİRO|CIRO)\s*:[^\]]*\]/gi, "")
-                                  .replace(/\s*\[(?:TAHSİL EDİLDİ|TAHSIL EDILDI)\]/gi, "")
-                                  .trim() || v.fisNo}
+                                {stripVoucherTags(v.aciklama) || v.fisNo}
                               </span>
                             </div>
                             <span
@@ -2848,6 +2970,39 @@ export function SaleDetailDrawer({
                   </div>
                 </div>
               </div>
+
+              {/* Usta Hakediş Fişleri (Ustaya Ödenecek Borç/Gider) */}
+              {ustaHakedisVouchers.length > 0 && (
+                <div className="rounded-2xl border border-rose-200/80 bg-white p-5 shadow-xs space-y-2.5">
+                  <div className="text-xs font-bold text-rose-800">
+                    Usta Hakediş Fişleri ({ustaHakedisVouchers.length})
+                  </div>
+                  <div className="space-y-1.5">
+                    {ustaHakedisVouchers.map((v) => (
+                      <div
+                        key={v.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50/60 px-3.5 py-2 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-mono text-slate-500">
+                            {formatDateTR(v.fisTarihi)}
+                          </span>
+                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                            {v.fisTuru}
+                          </span>
+                          <span className="text-slate-600">
+                            {stripVoucherTags(v.aciklama) || v.fisNo}
+                          </span>
+                        </div>
+                        <span className="font-bold whitespace-nowrap text-rose-700">
+                          Ustaya Ödenecek Hakediş: -
+                          {v.toplamTutar.toLocaleString("tr-TR")} ₺
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Notes & Closed Status */}
               <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-3">
@@ -3262,10 +3417,13 @@ export function SaleDetailDrawer({
                   );
                   const isCurrentStage =
                     !allStepsCompleted && stageCode === st.id;
+                  const isUstaHakedisStep =
+                    st.id === 35 ||
+                    st.isTanimi.toLocaleLowerCase("tr-TR").includes("usta hakediş");
                   return (
                     <div
                       key={st.id}
-                      className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
+                      className={`flex flex-col gap-2.5 rounded-xl border p-3.5 transition ${
                         st.tamamlandi
                           ? "border-emerald-200 bg-emerald-50/50"
                           : isCurrentStage
@@ -3273,66 +3431,95 @@ export function SaleDetailDrawer({
                             : "border-slate-200 bg-white"
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-[220px]">
-                        <button
-                          type="button"
-                          onClick={() => toggleStep(idx)}
-                          className={`inline-flex h-9 items-center rounded-md px-3.5 text-xs font-semibold transition ${
-                            st.tamamlandi
-                              ? "bg-emerald-700 text-white hover:bg-emerald-800"
-                              : "border border-slate-300 bg-white text-slate-700 hover:border-[#0f294a] hover:text-[#0f294a]"
-                          }`}
-                        >
-                          {st.tamamlandi ? "Tamamlandı" : "Tamamla"}
-                        </button>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-slate-900">
-                              {stageMeta?.fullLabel || st.isTanimi}
-                            </span>
-                            {isCurrentStage && (
-                              <span className="rounded-full bg-[#0f294a] px-2 py-0.5 text-[11px] font-semibold text-white">
-                                Sıradaki Aktif Aşama
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-[220px]">
+                          <button
+                            type="button"
+                            onClick={() => toggleStep(idx)}
+                            className={`inline-flex h-9 items-center rounded-md px-3.5 text-xs font-semibold transition ${
+                              st.tamamlandi
+                                ? "bg-emerald-700 text-white hover:bg-emerald-800"
+                                : "border border-slate-300 bg-white text-slate-700 hover:border-[#0f294a] hover:text-[#0f294a]"
+                            }`}
+                          >
+                            {st.tamamlandi ? "Tamamlandı" : "Tamamla"}
+                          </button>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-slate-900">
+                                {stageMeta?.fullLabel || st.isTanimi}
                               </span>
-                            )}
+                              {isCurrentStage && (
+                                <span className="rounded-full bg-[#0f294a] px-2 py-0.5 text-[11px] font-semibold text-white">
+                                  Sıradaki Aktif Aşama
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {st.sorumluBolum}
+                              {st.tarih ? ` • ${formatDateTR(st.tarih)}` : ""}
+                            </div>
                           </div>
-                          <div className="text-xs text-slate-500">
-                            {st.sorumluBolum}
-                            {st.tarih ? ` • ${formatDateTR(st.tarih)}` : ""}
-                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="date"
+                            aria-label={`${st.isTanimi} tarihi`}
+                            value={st.tarih}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSteps((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, tarih: val } : row
+                                )
+                              );
+                            }}
+                            className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                          />
+                          <input
+                            aria-label={`${st.isTanimi} sorumlusu`}
+                            value={st.isiYapan}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSteps((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx ? { ...row, isiYapan: val } : row
+                                )
+                              );
+                            }}
+                            placeholder="İşi yapan / sorumlu"
+                            className="h-9 w-36 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
+                          />
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="date"
-                          aria-label={`${st.isTanimi} tarihi`}
-                          value={st.tarih}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setSteps((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, tarih: val } : row
-                              )
-                            );
-                          }}
-                          className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-                        />
-                        <input
-                          aria-label={`${st.isTanimi} sorumlusu`}
-                          value={st.isiYapan}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setSteps((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, isiYapan: val } : row
-                              )
-                            );
-                          }}
-                          placeholder="İşi yapan / sorumlu"
-                          className="h-9 w-36 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-700 focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
+                      {isUstaHakedisStep && ustaHakedisVouchers.length > 0 && (
+                        <div className="space-y-1.5 border-t border-rose-200/70 pt-2.5">
+                          {ustaHakedisVouchers.map((v) => (
+                            <div
+                              key={v.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50/80 px-3 py-1.5 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-slate-500">
+                                  {formatDateTR(v.fisTarihi)}
+                                </span>
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                                  {v.fisTuru}
+                                </span>
+                                <span className="text-slate-600">
+                                  {stripVoucherTags(v.aciklama) || v.fisNo}
+                                </span>
+                              </div>
+                              <span className="font-bold whitespace-nowrap text-rose-700">
+                                Ustaya Ödenecek Hakediş: -
+                                {v.toplamTutar.toLocaleString("tr-TR")} ₺
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
