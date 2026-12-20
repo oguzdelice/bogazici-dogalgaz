@@ -77,7 +77,11 @@ function SatislarContent() {
 
   const [stageFilter, setStageFilter] = useState(agacParam || "all");
   const [closedFilter, setClosedFilter] = useState(() =>
-    closedFilterFromUrl(kapaliParam, durumParam, urlCustomerFilterId !== null)
+    closedFilterFromUrl(
+      kapaliParam,
+      durumParam,
+      urlCustomerFilterId !== null || araParam.trim().length > 0
+    )
   );
   const [customerFilterId, setCustomerFilterId] = useState<number | null>(
     urlCustomerFilterId
@@ -101,7 +105,11 @@ function SatislarContent() {
     setPrevFilterKey(filterKey);
     setStageFilter(agacParam || "all");
     setClosedFilter(
-      closedFilterFromUrl(kapaliParam, durumParam, urlCustomerFilterId !== null)
+      closedFilterFromUrl(
+        kapaliParam,
+        durumParam,
+        urlCustomerFilterId !== null || araParam.trim().length > 0
+      )
     );
     setCustomerFilterId(urlCustomerFilterId);
     setSearch(araParam);
