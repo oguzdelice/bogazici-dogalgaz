@@ -4,7 +4,12 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from "reac
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Search, X } from "lucide-react";
 import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
-import type { StockItem, StockVoucher } from "@/types/gaspro";
+import type {
+  AccountItem,
+  AccountVoucher,
+  StockItem,
+  StockVoucher,
+} from "@/types/gaspro";
 
 type MainTab = "kartlar" | "rapor" | "fisler";
 type ModalMode = "product" | "movement";
@@ -30,6 +35,9 @@ interface MovementFormState {
   birimFiyat: number;
   tarih: string;
   firmaMusteri: string;
+  faturaNo: string;
+  kdvOrani: number;
+  cariIsle: boolean;
   aciklama: string;
 }
 
@@ -77,10 +85,59 @@ function formatMoney(val: number): string {
 }
 
 function formatVoucherNo(v: StockVoucher): string {
+  const fisNo = (v as StockVoucher & { fisNo?: string }).fisNo;
+  if (fisNo && fisNo.trim()) return fisNo.trim();
   if (v.faturaNo && v.faturaNo.trim()) return v.faturaNo.trim();
   if (v.irsaliyeNo && v.irsaliyeNo.trim()) return v.irsaliyeNo.trim();
   if (v.siparisNo && v.siparisNo.trim()) return v.siparisNo.trim();
   return `SF-${String(v.id).padStart(4, "0")}`;
+}
+
+function nextStockVoucherNo(vouchers: StockVoucher[], isEntry: boolean): string {
+  const prefix = isEntry ? "SG" : "SC";
+  const year = new Date().getFullYear();
+  let maxNum = 0;
+  for (const v of vouchers) {
+    const raw =
+      (v as StockVoucher & { fisNo?: string }).fisNo ||
+      v.faturaNo ||
+      v.irsaliyeNo ||
+      "";
+    const m = /^(?:SF|SG|SC)-\d{4}-(\d+)$/.exec(raw.trim());
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+    if (Number.isFinite(v.id) && v.id > maxNum) {
+      maxNum = v.id;
+    }
+  }
+  return `${prefix}-${year}-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+function nextFirmaAccountCode(accounts: AccountItem[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /^320\.(?:01\.)?(\d+)$/.exec((acc.code || "").trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `320.01.${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+function nextAccountVoucherNo(vouchers: AccountVoucher[]): string {
+  const year = new Date().getFullYear();
+  let maxNum = 0;
+  for (const v of vouchers) {
+    const m = /^[A-Z]+-\d{4}-(\d+)$/.exec((v.fisNo || "").trim());
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `ALF-${year}-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
 function getVoucherDirection(fisTipi?: string): "giris" | "cikis" {
@@ -130,6 +187,10 @@ function StoklarContent() {
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const stocks = useMemo(() => data?.stocks || [], [data?.stocks]);
   const allVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
+  const companies = useMemo(() => data?.companies || [], [data?.companies]);
+  const customers = useMemo(() => data?.customers || [], [data?.customers]);
+  const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
+  const accountVouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
 
   const [activeTab, setActiveTab] = useState<MainTab>(() => resolveTabParam(tabParam));
   const [search, setSearch] = useState(araParam);
@@ -155,6 +216,9 @@ function StoklarContent() {
     birimFiyat: 0,
     tarih: new Date().toISOString().slice(0, 10),
     firmaMusteri: "",
+    faturaNo: "",
+    kdvOrani: 0,
+    cariIsle: true,
     aciklama: "",
   });
 
@@ -460,6 +524,9 @@ function StoklarContent() {
       birimFiyat: defaultPrice,
       tarih: new Date().toISOString().slice(0, 10),
       firmaMusteri: "",
+      faturaNo: "",
+      kdvOrani: 0,
+      cariIsle: true,
       aciklama: "",
     });
     setModalMode("movement");
@@ -562,9 +629,15 @@ function StoklarContent() {
     }
 
     const unitPrice = Math.max(0, Number(movementForm.birimFiyat) || 0);
-    const total = Math.round(qty * unitPrice);
+    const kdvOrani = Number(movementForm.kdvOrani) || 0;
+    const tutar = Math.round(qty * unitPrice * 100) / 100;
+    const kdvTutari = Math.round(tutar * (kdvOrani / 100) * 100) / 100;
+    const genelToplam = Math.round((tutar + kdvTutari) * 100) / 100;
     const nextQty = isEntry ? currentQty + qty : Math.max(0, currentQty - qty);
     const party = movementForm.firmaMusteri.trim();
+    const faturaNo = movementForm.faturaNo.trim();
+    const fisNo = nextStockVoucherNo(allVouchers, isEntry);
+    const shouldPostCari = isEntry && Boolean(party) && movementForm.cariIsle;
 
     setSaving(true);
     try {
@@ -572,17 +645,21 @@ function StoklarContent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          fisNo,
           fisTipi: movementForm.fisTipi,
           depo: "Merkez Depo",
           tarih: movementForm.tarih,
+          ...(faturaNo ? { faturaNo } : {}),
+          kdvHesapla: kdvOrani > 0,
+          cariIsle: shouldPostCari,
           ...(party ? (isEntry ? { firmaAdi: party } : { musteriAdi: party }) : {}),
           aciklama:
             movementForm.aciklama.trim() ||
             `${selectedMovementStock.name} (${qty} ${selectedMovementStock.unit})`,
-          tutar: total,
+          tutar,
           iskonto: 0,
-          kdv: 0,
-          genelToplam: total,
+          kdv: kdvTutari,
+          genelToplam,
           lines: [
             {
               id: Date.now(),
@@ -592,10 +669,10 @@ function StoklarContent() {
               miktar: qty,
               birimFiyat: unitPrice,
               iskontoOrani: 0,
-              kdvOrani: 0,
-              tutar: total,
-              kdvTutari: 0,
-              toplamTutar: total,
+              kdvOrani,
+              tutar,
+              kdvTutari,
+              toplamTutar: genelToplam,
             },
           ],
         }),
@@ -616,6 +693,69 @@ function StoklarContent() {
         body: JSON.stringify(patchPayload),
       });
       if (!stockRes.ok) throw new Error("Stok miktarı güncellenemedi");
+
+      if (shouldPostCari && genelToplam > 0) {
+        const partyNorm = party.toLocaleLowerCase("tr-TR");
+        const matchedSupplierAcc = accounts.find(
+          (a) =>
+            a.type === "Firma/Usta" &&
+            (a.name || "").trim().toLocaleLowerCase("tr-TR") === partyNorm
+        );
+        const supplierCode =
+          matchedSupplierAcc?.code || nextFirmaAccountCode(accounts);
+
+        if (matchedSupplierAcc) {
+          await fetch("/api/gaspro/accounts", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: matchedSupplierAcc.id,
+              credit:
+                Math.round(
+                  ((matchedSupplierAcc.credit || 0) + genelToplam) * 100
+                ) / 100,
+            }),
+          });
+        } else {
+          await fetch("/api/gaspro/accounts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "Firma/Usta",
+              code: supplierCode,
+              name: party,
+              debit: 0,
+              credit: genelToplam,
+              currency: "TRY",
+              aktif: true,
+            }),
+          });
+        }
+
+        await fetch("/api/gaspro/accountVouchers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fisTuru: "Mal Alım Faturası",
+            fisNo: nextAccountVoucherNo(accountVouchers),
+            fisTarihi: movementForm.tarih || new Date().toISOString().slice(0, 10),
+            belgeNo: faturaNo || fisNo,
+            borcluHesapKodu: "153.01",
+            borcluHesapAdi: "Ticari Mallar",
+            alacakliHesapKodu: supplierCode,
+            alacakliHesapAdi: party,
+            firmaAdi: party,
+            musteriAdi: "",
+            odemeCinsi: "Vadeli",
+            tutar,
+            kdvTutari,
+            toplamTutar: genelToplam,
+            aciklama:
+              movementForm.aciklama.trim() ||
+              `${selectedMovementStock.name} (${qty} ${selectedMovementStock.unit}) - ${fisNo}`,
+          }),
+        });
+      }
 
       await refresh();
       closeMainModal();
@@ -651,6 +791,39 @@ function StoklarContent() {
       `${formatVoucherNo(v)} numaralı stok fişini silmek istediğinize emin misiniz?`,
       async () => {
         try {
+          const direction = getVoucherDirection(v.fisTipi);
+          const stockDeltas = new Map<number, { stock: StockItem; delta: number }>();
+
+          for (const line of v.lines || []) {
+            const lineQty = Number(line.miktar) || 0;
+            if (lineQty <= 0) continue;
+            const codeNorm = (line.stokKodu || "").trim();
+            const nameNorm = (line.stokAdi || "").trim().toLocaleLowerCase("tr-TR");
+            const matched =
+              stocks.find((s) => codeNorm && s.code === codeNorm) ||
+              stocks.find(
+                (s) =>
+                  nameNorm && s.name.trim().toLocaleLowerCase("tr-TR") === nameNorm
+              );
+            if (!matched) continue;
+            const sign = direction === "giris" ? -1 : 1;
+            const prev = stockDeltas.get(matched.id);
+            stockDeltas.set(matched.id, {
+              stock: matched,
+              delta: (prev?.delta || 0) + sign * lineQty,
+            });
+          }
+
+          for (const { stock, delta } of stockDeltas.values()) {
+            const nextQty = Math.max(0, (stock.quantity || 0) + delta);
+            const stockRes = await fetch("/api/gaspro/stocks", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ id: stock.id, quantity: nextQty }),
+            });
+            if (!stockRes.ok) throw new Error("Stok miktarı geri alınamadı");
+          }
+
           const res = await fetch(`/api/gaspro/stockVouchers?id=${v.id}`, {
             method: "DELETE",
           });
@@ -659,7 +832,7 @@ function StoklarContent() {
             setDetailVoucher(null);
           }
           await refresh();
-          showToast("Stok fişi silindi.");
+          showToast("Stok fişi silindi ve stok miktarları güncellendi.");
         } catch {
           showToast("Stok fişi silinirken bir hata oluştu.");
         }
@@ -1709,17 +1882,41 @@ function StoklarContent() {
                         : "Müşteri / Usta"}
                     </label>
                     <input
+                      list="stock-party-options"
                       value={movementForm.firmaMusteri}
                       onChange={(e) =>
                         setMovementForm({ ...movementForm, firmaMusteri: e.target.value })
                       }
                       placeholder={
                         movementForm.fisTipi === "Stok GİRİŞ Fişi"
-                          ? "Örn: Anadolu Isı A.Ş."
-                          : "Örn: Ahmet Yılmaz"
+                          ? "Firma seçin veya yazın..."
+                          : "Müşteri / Usta seçin veya yazın..."
                       }
                       className={inputCls}
                     />
+                    <datalist id="stock-party-options">
+                      {movementForm.fisTipi === "Stok GİRİŞ Fişi"
+                        ? companies.map((c) => (
+                            <option key={`c-${c.id}`} value={c.unvan}>
+                              {c.firmaTipi ? `${c.unvan} (${c.firmaTipi})` : c.unvan}
+                            </option>
+                          ))
+                        : [
+                            ...customers.map((cu) => {
+                              const fullName = (cu.fullName || "").trim();
+                              return fullName ? (
+                                <option key={`cu-${cu.id}`} value={fullName}>
+                                  {fullName} (Müşteri)
+                                </option>
+                              ) : null;
+                            }),
+                            ...companies.map((c) => (
+                              <option key={`co-${c.id}`} value={c.unvan}>
+                                {c.firmaTipi ? `${c.unvan} (${c.firmaTipi})` : c.unvan}
+                              </option>
+                            )),
+                          ]}
+                    </datalist>
                   </div>
                   <div>
                     <label className="mb-1.5 block text-xs font-semibold text-slate-600">
@@ -1736,8 +1933,66 @@ function StoklarContent() {
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      Fatura No (İsteğe Bağlı)
+                    </label>
+                    <input
+                      value={movementForm.faturaNo}
+                      onChange={(e) =>
+                        setMovementForm({ ...movementForm, faturaNo: e.target.value })
+                      }
+                      placeholder="Örn: FAT-2026-001"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+                      KDV Oranı
+                    </label>
+                    <select
+                      value={movementForm.kdvOrani}
+                      onChange={(e) =>
+                        setMovementForm({
+                          ...movementForm,
+                          kdvOrani: Number(e.target.value),
+                        })
+                      }
+                      className={inputCls}
+                    >
+                      <option value={0}>%0 (KDV Yok)</option>
+                      <option value={10}>%10 KDV</option>
+                      <option value={20}>%20 KDV</option>
+                    </select>
+                  </div>
+                </div>
+
+                {movementForm.fisTipi === "Stok GİRİŞ Fişi" && (
+                  <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={movementForm.cariIsle}
+                      onChange={(e) =>
+                        setMovementForm({
+                          ...movementForm,
+                          cariIsle: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-[#0f294a] focus:ring-[#0f294a]"
+                    />
+                    <span>
+                      <strong className="font-semibold text-slate-800">
+                        Cari Hesaba İşle
+                      </strong>{" "}
+                      — Tedarikçi girildiğinde Mal Alım Faturası oluştur ve 320 cari
+                      hesabını alacaklandır.
+                    </span>
+                  </label>
+                )}
+
                 {selectedMovementStock && (
-                  <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-3 text-xs">
                     <div>
                       <span className="text-slate-500">Stok Değişimi: </span>
                       <span className="font-semibold text-slate-700">
@@ -1746,11 +2001,16 @@ function StoklarContent() {
                       </span>
                     </div>
                     <div className="font-bold text-[#0f294a]">
-                      Toplam:{" "}
-                      {formatMoney(
-                        (Number(movementForm.miktar) || 0) *
-                          (Number(movementForm.birimFiyat) || 0)
-                      )}
+                      {(() => {
+                        const base =
+                          (Number(movementForm.miktar) || 0) *
+                          (Number(movementForm.birimFiyat) || 0);
+                        const kdvAmt = base * ((Number(movementForm.kdvOrani) || 0) / 100);
+                        const grand = base + kdvAmt;
+                        return movementForm.kdvOrani > 0
+                          ? `Ara: ${formatMoney(base)} • KDV: ${formatMoney(kdvAmt)} • Toplam: ${formatMoney(grand)}`
+                          : `Toplam: ${formatMoney(grand)}`;
+                      })()}
                     </div>
                   </div>
                 )}

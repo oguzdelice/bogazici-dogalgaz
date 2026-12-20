@@ -50,6 +50,25 @@ function isOutflow(fisTuru: string): boolean {
   return t.includes("ödeme") || t.includes("odeme") || t.includes("gider") || t.includes("hakediş") || t.includes("hakedis");
 }
 
+function isNonCashVoucherType(fisTuru: string): boolean {
+  const t = norm(fisTuru).trim();
+  return (
+    t.includes("borçlandırma") ||
+    t.includes("borclandirma") ||
+    t.includes("alacaklandırma") ||
+    t.includes("alacaklandirma") ||
+    t.includes("çek giriş") ||
+    t.includes("cek giris") ||
+    t.includes("senet giriş") ||
+    t.includes("senet giris") ||
+    t.includes("ciro fiş") ||
+    t.includes("ciro fis") ||
+    t.includes("mal alım") ||
+    t.includes("mal alim") ||
+    ((t.includes("hakediş") || t.includes("hakedis")) && !t.includes("ödeme") && !t.includes("odeme"))
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Report types                                                        */
 /* ------------------------------------------------------------------ */
@@ -88,7 +107,9 @@ type ReportKey =
   | "musteri-acik"
   | "firma-acik"
   | "usta-plan"
-  | "musteri";
+  | "musteri"
+  | "kdv"
+  | "kar-zarar";
 
 interface ReportMeta {
   key: ReportKey;
@@ -107,6 +128,8 @@ const REPORTS: ReportMeta[] = [
   { key: "firma-acik", title: "Firma / Usta Açık Hesaplar", subtitle: "Firma ve usta cari bakiyeleri" },
   { key: "usta-plan", title: "Usta İş Planı", subtitle: "Ustalara atanmış açık işler ve terminler" },
   { key: "musteri", title: "Müşteri Raporu", subtitle: "Müşteri kartları, satış adetleri ve ciro" },
+  { key: "kdv", title: "KDV Raporu", subtitle: "Hesaplanan KDV (Satışlar), İndirilecek KDV (Mal Alımları) ve Net KDV" },
+  { key: "kar-zarar", title: "Gelir-Gider / Kâr-Zarar", subtitle: "Satış gelirleri, malzeme maliyeti, usta hakedişleri ve net kâr/zarar" },
 ];
 
 const TONE_BADGE: Record<Tone, string> = {
@@ -166,8 +189,19 @@ function buildReport(
   switch (key) {
     /* ---------------- KASA ---------------- */
     case "kasa": {
-      const kasaBakiye = data.accounts.filter((a) => a.type === "Kasa").reduce((s, a) => s + (a.debit - a.credit), 0);
-      const list = (data.accountVouchers || [])
+      const kasaBakiye = data.accounts
+        .filter((a) => a.type === "Kasa" || a.type === "Banka")
+        .reduce((s, a) => s + (a.debit - a.credit), 0);
+      const cashVouchers = (data.accountVouchers || []).filter((v) => !isNonCashVoucherType(v.fisTuru));
+      const bakiyeDevri = startDate
+        ? cashVouchers
+            .filter((v) => v.fisTarihi && v.fisTarihi.slice(0, 10) < startDate)
+            .reduce((s, v) => {
+              const amt = v.toplamTutar || v.tutar || 0;
+              return s + (isOutflow(v.fisTuru) ? -amt : amt);
+            }, 0)
+        : 0;
+      const list = cashVouchers
         .filter((v) => inRange(v.fisTarihi))
         .filter((v) => match(v.fisNo, v.fisTuru, v.musteriAdi, v.firmaAdi, v.aciklama, v.satisNo))
         .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id);
@@ -190,14 +224,36 @@ function buildReport(
           { v: out ? tl(amt) : "", align: "right" },
         ];
       });
+      if (startDate) {
+        rows.unshift([
+          { v: formatDateTR(startDate) },
+          { v: "Bakiye Devri", badge: "amber" },
+          { v: "-" },
+          { v: "Önceki Dönem Devri", bold: true },
+          { v: "-" },
+          { v: "-" },
+          { v: `${formatDateTR(startDate)} öncesi kasa/banka devri` },
+          { v: bakiyeDevri >= 0 ? tl(bakiyeDevri) : "", align: "right", bold: true },
+          { v: bakiyeDevri < 0 ? tl(Math.abs(bakiyeDevri)) : "", align: "right", bold: true },
+        ]);
+      }
+      const donemNet = giris - cikis;
+      const summary: SummaryItem[] = [
+        { label: "Güncel Kasa / Banka", value: tl(kasaBakiye), tone: "emerald" },
+        ...(startDate
+          ? [{ label: "Bakiye Devri", value: tl(bakiyeDevri), tone: (bakiyeDevri >= 0 ? "amber" : "rose") as Tone }]
+          : []),
+        { label: "Dönem Giriş", value: tl(giris), tone: "sky" },
+        { label: "Dönem Çıkış", value: tl(cikis), tone: "rose" },
+        {
+          label: startDate ? "Devir Dahil Bakiye" : "Dönem Net",
+          value: tl(startDate ? bakiyeDevri + donemNet : donemNet),
+          tone: (startDate ? bakiyeDevri + donemNet : donemNet) >= 0 ? "emerald" : "rose",
+        },
+      ];
       return {
         usesDate: true,
-        summary: [
-          { label: "Güncel Kasa Bakiyesi", value: tl(kasaBakiye), tone: "emerald" },
-          { label: "Dönem Giriş", value: tl(giris), tone: "sky" },
-          { label: "Dönem Çıkış", value: tl(cikis), tone: "rose" },
-          { label: "Dönem Net", value: tl(giris - cikis), tone: giris - cikis >= 0 ? "emerald" : "rose" },
-        ],
+        summary,
         headers: ["Tarih", "Fiş Türü", "Fiş No", "Müşteri / Firma", "Satış No", "Ödeme Cinsi", "Açıklama", "Giriş (₺)", "Çıkış (₺)"],
         rows,
         footer: [
@@ -207,7 +263,7 @@ function buildReport(
           { v: "" },
           { v: "" },
           { v: "" },
-          { v: "" },
+          { v: startDate ? `Net: ${tl(donemNet)} | Devir Dahil: ${tl(bakiyeDevri + donemNet)}` : `Net: ${tl(donemNet)}` },
           { v: tl(giris), align: "right", bold: true },
           { v: tl(cikis), align: "right", bold: true },
         ],
@@ -224,7 +280,7 @@ function buildReport(
       const borc = sum("Firma/Usta", (d, c) => Math.max(0, c - d));
       const satisAlacak = data.sales.reduce((s, x) => s + Math.max(0, (x.totalAmount || 0) - (x.paidAmount || 0)), 0);
       const list = data.accounts
-        .filter((a) => ["Kasa", "Müşteri", "Firma/Usta"].includes(a.type))
+        .filter((a) => ["Kasa", "Banka", "Müşteri", "Firma/Usta"].includes(a.type))
         .filter((a) => match(a.name, a.code, a.type))
         .sort((a, b) => a.type.localeCompare(b.type, "tr") || a.code.localeCompare(b.code));
       const toneFor: Record<string, Tone> = { Kasa: "emerald", Banka: "sky", Müşteri: "indigo", "Firma/Usta": "amber" };
@@ -258,7 +314,7 @@ function buildReport(
       const list = data.sales
         .filter((s) => !s.iptal)
         .filter((s) => inRange(s.saleDate))
-        .filter((s) => match(s.saleNo, s.customerName, s.phone, s.saleCode, s.stageName, s.salesperson, s.ustasi, s.neighborhood))
+        .filter((s) => match(s.saleNo, s.faturaNo, s.customerName, s.phone, s.saleCode, s.stageName, s.salesperson, s.ustasi, s.neighborhood))
         .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || ""));
       const ciro = list.reduce((s, x) => s + (x.totalAmount || 0), 0);
       const tahsil = list.reduce((s, x) => s + (x.paidAmount || 0), 0);
@@ -271,12 +327,13 @@ function buildReport(
           { label: "Tahsil Edilen", value: tl(tahsil), tone: "emerald" },
           { label: "Kalan Alacak", value: tl(ciro - tahsil), tone: "rose" },
         ],
-        headers: ["Satış No", "Tarih", "Müşteri", "Satış Kodu", "İş Adımı", "Satıcı", "Usta", "Durum", "Tutar (₺)", "Ödenen (₺)", "Kalan (₺)"],
+        headers: ["Satış No", "Fatura No", "Tarih", "Müşteri", "Satış Kodu", "İş Adımı", "Satıcı", "Usta", "Durum", "Tutar (₺)", "Ödenen (₺)", "Kalan (₺)"],
         rows: list.map((s) => {
           const kalan = (s.totalAmount || 0) - (s.paidAmount || 0);
           const ustaId = s.ustasi ? companyIdByName.get(norm(s.ustasi)) : undefined;
           return [
             { v: s.saleNo, href: saleHref(s.saleNo), bold: true },
+            { v: s.faturaNo || "-" },
             { v: formatDateTR(s.saleDate) },
             { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
             { v: s.saleCode || "-" },
@@ -291,6 +348,7 @@ function buildReport(
         }),
         footer: [
           { v: "TOPLAM", bold: true },
+          { v: "" },
           { v: `${list.length} satış` },
           { v: "" },
           { v: "" },
@@ -392,9 +450,27 @@ function buildReport(
         tutar: number;
       }
       const items: NoteRow[] = [];
+      const seenNoteKeys = new Set<string>();
       for (const v of data.accountVouchers || []) {
         const isNote = /çek|cek|senet/i.test(v.odemeCinsi || "") || /çek|cek|senet/i.test(v.fisTuru || "");
         if (!isNote) continue;
+        const ft = norm(v.fisTuru);
+        const acik = norm(v.aciklama);
+        if (
+          ft.includes("tahsilat") ||
+          ft.includes("ciro") ||
+          acik.includes("[tahsil edildi]") ||
+          acik.includes("tahsil edildi") ||
+          acik.includes("[ciro:")
+        ) {
+          continue;
+        }
+        const amt = v.toplamTutar || v.tutar || 0;
+        const vadeDate = v.vade || v.fisTarihi;
+        if (v.satisNo) {
+          if (v.belgeNo) seenNoteKeys.add(`${norm(v.satisNo)}|${norm(v.belgeNo)}`);
+          seenNoteKeys.add(`${norm(v.satisNo)}|${dateSortKey(vadeDate)}|${Math.round(amt)}`);
+        }
         items.push({
           belgeNo: v.belgeNo || v.makbuzNo || v.fisNo || `#${v.id}`,
           musteri: v.musteriAdi,
@@ -402,22 +478,25 @@ function buildReport(
           saleNo: v.satisNo,
           cins: v.odemeCinsi || v.fisTuru,
           islem: v.fisTarihi,
-          vade: v.vade || v.fisTarihi,
-          tutar: v.toplamTutar || v.tutar || 0,
+          vade: vadeDate,
+          tutar: amt,
         });
       }
       for (const s of data.sales) {
-        if ((s.totalAmount || 0) - (s.paidAmount || 0) <= 0) continue;
+        if (s.iptal || (s.totalAmount || 0) - (s.paidAmount || 0) <= 0) continue;
         for (const p of s.payments || []) {
           if (p.odendi) continue;
           if (!/çek|cek|senet/i.test(p.cins || "")) continue;
+          const vadeDate = p.vade || s.saleDate;
+          if (p.belgeNo && seenNoteKeys.has(`${norm(s.saleNo)}|${norm(p.belgeNo)}`)) continue;
+          if (seenNoteKeys.has(`${norm(s.saleNo)}|${dateSortKey(vadeDate)}|${Math.round(p.tutar || 0)}`)) continue;
           items.push({
             belgeNo: p.belgeNo || s.saleNo,
             musteri: s.customerName,
             saleNo: s.saleNo,
             cins: p.cins,
             islem: s.saleDate,
-            vade: p.vade || s.saleDate,
+            vade: vadeDate,
             tutar: p.tutar || 0,
           });
         }
@@ -514,7 +593,7 @@ function buildReport(
 
     /* ---------------- FİRMA AÇIK ---------------- */
     case "firma-acik": {
-      const findCompany = (a: { name: string; code: string }) => {
+      const findCompanyByAcc = (a: { name: string; code: string }) => {
         const na = norm(a.name);
         const nc = norm(a.code);
         return (
@@ -526,13 +605,122 @@ function buildReport(
           data.companies.find((c) => c.yetkili && norm(c.yetkili) === na)
         );
       };
-      const list = data.accounts
-        .filter((a) => a.type === "Firma/Usta" && a.aktif !== false)
-        .map((a) => ({ a, comp: findCompany(a), bal: a.credit - a.debit }))
-        .filter(({ a, comp }) => match(a.name, a.code, comp?.unvan, comp?.kod, comp?.yetkili))
-        .filter((x) => Math.abs(x.bal) > 0.5)
+      const findCompanyByLabel = (label?: string) => {
+        if (!label) return undefined;
+        const nl = norm(label);
+        return (
+          data.companies.find((c) => norm(c.unvan) === nl) ??
+          data.companies.find((c) => {
+            const nu = norm(c.unvan);
+            return nu.length >= 2 && (nl.includes(nu) || nu.includes(nl));
+          }) ??
+          data.companies.find((c) => c.yetkili && norm(c.yetkili) === nl)
+        );
+      };
+
+      interface FirmaLedgerEntry {
+        code: string;
+        unvan: string;
+        accountName: string;
+        comp?: (typeof data.companies)[number];
+        accDebit: number;
+        accCredit: number;
+        vDebit: number;
+        vCredit: number;
+      }
+      const entryMap = new Map<string, FirmaLedgerEntry>();
+      const getOrCreateEntry = (key: string, init: Partial<FirmaLedgerEntry>): FirmaLedgerEntry => {
+        const existing = entryMap.get(key);
+        if (existing) return existing;
+        const created: FirmaLedgerEntry = {
+          code: init.code || "-",
+          unvan: init.unvan || init.accountName || "-",
+          accountName: init.accountName || init.unvan || "-",
+          comp: init.comp,
+          accDebit: 0,
+          accCredit: 0,
+          vDebit: 0,
+          vCredit: 0,
+        };
+        entryMap.set(key, created);
+        return created;
+      };
+
+      for (const a of data.accounts) {
+        if (a.type !== "Firma/Usta" || a.aktif === false) continue;
+        const comp = findCompanyByAcc(a);
+        const key = comp ? `comp:${comp.id}` : `name:${norm(a.name)}`;
+        const entry = getOrCreateEntry(key, {
+          code: a.code,
+          unvan: comp?.unvan || a.name,
+          accountName: a.name,
+          comp,
+        });
+        entry.code = a.code || entry.code;
+        entry.accountName = a.name;
+        if (comp) {
+          entry.comp = comp;
+          entry.unvan = comp.unvan;
+        }
+        entry.accDebit += a.debit || 0;
+        entry.accCredit += a.credit || 0;
+      }
+
+      for (const c of data.companies) {
+        if (c.aktif === false) continue;
+        const key = `comp:${c.id}`;
+        if (!entryMap.has(key)) {
+          getOrCreateEntry(key, {
+            code: c.kod || `320.${c.id}`,
+            unvan: c.unvan,
+            accountName: c.unvan,
+            comp: c,
+          });
+        }
+      }
+
+      for (const v of data.accountVouchers || []) {
+        const ft = norm(v.fisTuru);
+        const amt = v.toplamTutar || v.tutar || 0;
+        if (amt <= 0) continue;
+
+        const isMalAlim = ft.includes("mal alım") || ft.includes("mal alim");
+        const isHakedisAccrual =
+          (ft.includes("hakediş") || ft.includes("hakedis")) && !ft.includes("ödeme") && !ft.includes("odeme");
+        const isPaymentToFirma =
+          ft.includes("ödeme") || ft.includes("odeme") || ft.includes("ciro") || ft.includes("borçlandırma") || ft.includes("borclandirma");
+        const isCreditToFirma = ft.includes("alacaklandırma") || ft.includes("alacaklandirma");
+
+        if (!isMalAlim && !isHakedisAccrual && !isPaymentToFirma && !isCreditToFirma) continue;
+
+        const partyLabel = v.firmaAdi || (isPaymentToFirma ? v.borcluHesapAdi : v.alacakliHesapAdi);
+        if (!partyLabel || v.musteriAdi) continue;
+        const comp = findCompanyByLabel(partyLabel);
+        const key = comp ? `comp:${comp.id}` : `name:${norm(partyLabel)}`;
+        const entry = getOrCreateEntry(key, {
+          code: comp?.kod || "-",
+          unvan: comp?.unvan || partyLabel,
+          accountName: partyLabel,
+          comp,
+        });
+
+        if (isMalAlim || isHakedisAccrual || isCreditToFirma) {
+          entry.vCredit += amt;
+        } else if (isPaymentToFirma) {
+          entry.vDebit += amt;
+        }
+      }
+
+      const list = Array.from(entryMap.values())
+        .map((e) => {
+          const debit = Math.max(e.accDebit, e.vDebit);
+          const credit = Math.max(e.accCredit, e.vCredit);
+          return { ...e, debit, credit, bal: credit - debit };
+        })
+        .filter((e) => match(e.unvan, e.accountName, e.code, e.comp?.kod, e.comp?.yetkili))
+        .filter((e) => Math.abs(e.bal) > 0.5)
         .sort((x, y) => y.bal - x.bal);
-      const listedNames = new Set(list.map((x) => norm(x.comp?.unvan || x.a.name)));
+      const listedNames = new Set(list.map((x) => norm(x.unvan)));
       const borc = list.filter((x) => x.bal > 0).reduce((s, x) => s + x.bal, 0);
       const alacak = list.filter((x) => x.bal < 0).reduce((s, x) => s - x.bal, 0);
       const extraCompanies = data.companies.filter((c) => c.aktif !== false && !listedNames.has(norm(c.unvan)) && match(c.unvan, c.kod)).length;
@@ -545,19 +733,16 @@ function buildReport(
           { label: "Bakiyesi Kapalı Firma", value: String(extraCompanies), tone: "sky" },
         ],
         headers: ["Hesap Kodu", "Firma Ünvanı", "Hesap Adı", "Telefon", "Borç (₺)", "Alacak (₺)", "Bakiye (₺)", "Durum"],
-        rows: list.map(({ a, comp, bal }) => {
-          const unvan = comp?.unvan || a.name;
-          return [
-            { v: a.code },
-            { v: unvan, href: comp ? companyHref(comp.id) : `/firmalar?ara=${encodeURIComponent(unvan)}`, bold: true },
-            { v: a.name },
-            { v: comp?.cepTel || comp?.telefon || "-" },
-            { v: tl(a.debit), align: "right" },
-            { v: tl(a.credit), align: "right" },
-            { v: tl(Math.abs(bal)), align: "right", bold: true },
-            { v: bal > 0 ? "Borçluyuz" : "Alacaklıyız", badge: bal > 0 ? "rose" : "emerald" },
-          ];
-        }),
+        rows: list.map((x) => [
+          { v: x.code },
+          { v: x.unvan, href: x.comp ? companyHref(x.comp.id) : `/firmalar?ara=${encodeURIComponent(x.unvan)}`, bold: true },
+          { v: x.accountName },
+          { v: x.comp?.cepTel || x.comp?.telefon || "-" },
+          { v: tl(x.debit), align: "right" },
+          { v: tl(x.credit), align: "right" },
+          { v: tl(Math.abs(x.bal)), align: "right", bold: true },
+          { v: x.bal > 0 ? "Borçluyuz" : "Alacaklıyız", badge: x.bal > 0 ? "rose" : "emerald" },
+        ]),
       };
     }
 
@@ -594,6 +779,306 @@ function buildReport(
             isLate ? { v: "Gecikmiş", badge: "rose" } : s.beklemede ? { v: "Beklemede", badge: "amber" } : { v: "Planlı", badge: "emerald" },
           ];
         }),
+      };
+    }
+
+    /* ---------------- KDV RAPORU ---------------- */
+    case "kdv": {
+      interface KdvRow {
+        tarih: string;
+        tip: "Hesaplanan KDV" | "İndirilecek KDV";
+        belgeNo: string;
+        muhatap: Cell;
+        matrah: number;
+        kdv: number;
+        toplam: number;
+      }
+      const kdvRows: KdvRow[] = [];
+
+      // Satışlar -> Hesaplanan KDV
+      const saleVoucherKdv = new Map<string, number>();
+      for (const v of data.accountVouchers || []) {
+        if (v.satisNo && (v.kdvTutari || 0) > 0 && !isOutflow(v.fisTuru)) {
+          saleVoucherKdv.set(norm(v.satisNo), (saleVoucherKdv.get(norm(v.satisNo)) || 0) + v.kdvTutari);
+        }
+      }
+      for (const s of data.sales) {
+        if (s.iptal) continue;
+        const dt = s.faturaTarihi || s.saleDate;
+        if (!inRange(dt)) continue;
+        const toplam = s.totalAmount || 0;
+        if (toplam <= 0) continue;
+        const explicitKdv = saleVoucherKdv.get(norm(s.saleNo));
+        const kdv = explicitKdv !== undefined ? explicitKdv : toplam - toplam / 1.2;
+        const matrah = toplam - kdv;
+        kdvRows.push({
+          tarih: dt,
+          tip: "Hesaplanan KDV",
+          belgeNo: s.faturaNo || s.saleNo,
+          muhatap: { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
+          matrah,
+          kdv,
+          toplam,
+        });
+      }
+
+      // Mal Alımları -> İndirilecek KDV
+      const seenPurchaseInvoices = new Set<string>();
+      for (const sv of data.stockVouchers || []) {
+        if (sv.fisTipi !== "Stok GİRİŞ Fişi" && sv.fisTipi !== "İade Giriş Fişi") continue;
+        const dt = sv.faturaTarihi || sv.tarih;
+        if (!inRange(dt)) continue;
+        const lineKdv = (sv.lines || []).reduce((s, l) => s + (l.kdvTutari || 0), 0);
+        const kdv = (sv.kdv || 0) > 0 ? sv.kdv : lineKdv;
+        const toplam = sv.genelToplam || sv.tutar || 0;
+        if (toplam <= 0 && kdv <= 0) continue;
+        const matrah = Math.max(0, toplam - kdv);
+        const belgeNo = sv.faturaNo || sv.irsaliyeNo || `SV-${sv.id}`;
+        if (sv.faturaNo) seenPurchaseInvoices.add(norm(sv.faturaNo));
+        kdvRows.push({
+          tarih: dt,
+          tip: "İndirilecek KDV",
+          belgeNo,
+          muhatap: partyCell(sv.musteriAdi, sv.firmaAdi),
+          matrah,
+          kdv,
+          toplam,
+        });
+      }
+      for (const v of data.accountVouchers || []) {
+        const ft = norm(v.fisTuru);
+        if (!ft.includes("mal alım") && !ft.includes("mal alim") && !ft.includes("gider")) continue;
+        if (!inRange(v.fisTarihi)) continue;
+        if ((v.kdvTutari || 0) <= 0) continue;
+        const belgeNo = v.belgeNo || v.fisNo || `#${v.id}`;
+        if (v.belgeNo && seenPurchaseInvoices.has(norm(v.belgeNo))) continue;
+        const toplam = v.toplamTutar || v.tutar || 0;
+        const kdv = v.kdvTutari || 0;
+        kdvRows.push({
+          tarih: v.fisTarihi,
+          tip: "İndirilecek KDV",
+          belgeNo,
+          muhatap: partyCell(v.musteriAdi, v.firmaAdi),
+          matrah: Math.max(0, toplam - kdv),
+          kdv,
+          toplam,
+        });
+      }
+
+      const filtered = kdvRows
+        .filter((r) => match(r.tip, r.belgeNo, r.muhatap.v))
+        .sort((a, b) => dateSortKey(b.tarih).localeCompare(dateSortKey(a.tarih)));
+
+      const hesaplananKdv = filtered.filter((r) => r.tip === "Hesaplanan KDV").reduce((s, r) => s + r.kdv, 0);
+      const indirilecekKdv = filtered.filter((r) => r.tip === "İndirilecek KDV").reduce((s, r) => s + r.kdv, 0);
+      const netKdv = hesaplananKdv - indirilecekKdv;
+      const totalMatrah = filtered.reduce((s, r) => s + r.matrah, 0);
+      const totalToplam = filtered.reduce((s, r) => s + r.toplam, 0);
+
+      return {
+        usesDate: true,
+        summary: [
+          { label: "Hesaplanan KDV (Satışlar)", value: tl(hesaplananKdv), tone: "sky" },
+          { label: "İndirilecek KDV (Alışlar)", value: tl(indirilecekKdv), tone: "emerald" },
+          { label: netKdv >= 0 ? "Ödenecek Net KDV" : "Devreden KDV", value: tl(Math.abs(netKdv)), tone: netKdv >= 0 ? "rose" : "amber" },
+          { label: "Belge Sayısı", value: String(filtered.length), tone: "slate" },
+        ],
+        headers: ["Tarih", "KDV Türü", "Belge / Fatura No", "Müşteri / Firma", "Matrah (₺)", "KDV Tutarı (₺)", "Toplam (₺)"],
+        rows: filtered.map((r) => [
+          { v: formatDateTR(r.tarih) },
+          { v: r.tip, badge: r.tip === "Hesaplanan KDV" ? "sky" : "emerald" },
+          { v: r.belgeNo, bold: true },
+          r.muhatap,
+          { v: tl(r.matrah), align: "right" },
+          { v: tl(r.kdv), align: "right", bold: true },
+          { v: tl(r.toplam), align: "right" },
+        ]),
+        footer: [
+          { v: "TOPLAM", bold: true },
+          { v: `Net KDV: ${tl(netKdv)}` },
+          { v: `${filtered.length} belge` },
+          { v: "" },
+          { v: tl(totalMatrah), align: "right", bold: true },
+          { v: tl(hesaplananKdv + indirilecekKdv), align: "right", bold: true },
+          { v: tl(totalToplam), align: "right", bold: true },
+        ],
+      };
+    }
+
+    /* ---------------- GELİR-GİDER / KÂR-ZARAR ---------------- */
+    case "kar-zarar": {
+      interface PnlRow {
+        tarih: string;
+        kategori: string;
+        belgeNo: string;
+        muhatap: Cell;
+        aciklama: string;
+        gelir: number;
+        gider: number;
+        tone: Tone;
+      }
+      const pnlRows: PnlRow[] = [];
+
+      // 1. Satış Gelirleri
+      for (const s of data.sales) {
+        if (s.iptal) continue;
+        if (!inRange(s.saleDate)) continue;
+        if ((s.totalAmount || 0) <= 0) continue;
+        pnlRows.push({
+          tarih: s.saleDate,
+          kategori: "Satış Geliri",
+          belgeNo: s.saleNo,
+          muhatap: { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
+          aciklama: s.satisIsAdi || s.saleCode || "Satış",
+          gelir: s.totalAmount || 0,
+          gider: 0,
+          tone: "emerald",
+        });
+      }
+
+      // 2. Mal Alım / Malzeme Maliyeti (StockVouchers Stok GİRİŞ Fişi, veya satış malMaliyeti)
+      const purchaseVouchers = (data.stockVouchers || []).filter(
+        (sv) => (sv.fisTipi === "Stok GİRİŞ Fişi" || sv.fisTipi === "İade Giriş Fişi") && inRange(sv.faturaTarihi || sv.tarih)
+      );
+      for (const sv of purchaseVouchers) {
+        const amt = sv.genelToplam || sv.tutar || 0;
+        if (amt <= 0) continue;
+        pnlRows.push({
+          tarih: sv.faturaTarihi || sv.tarih,
+          kategori: "Mal Alım Maliyeti",
+          belgeNo: sv.faturaNo || sv.irsaliyeNo || `SV-${sv.id}`,
+          muhatap: partyCell(sv.musteriAdi, sv.firmaAdi),
+          aciklama: sv.aciklama || "Stok Giriş / Mal Alımı",
+          gelir: 0,
+          gider: amt,
+          tone: "amber",
+        });
+      }
+      if (purchaseVouchers.length === 0) {
+        for (const s of data.sales) {
+          if (s.iptal || !inRange(s.saleDate) || (s.malMaliyeti || 0) <= 0) continue;
+          pnlRows.push({
+            tarih: s.saleDate,
+            kategori: "Malzeme Maliyeti",
+            belgeNo: s.saleNo,
+            muhatap: { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
+            aciklama: "Satış malzeme maliyeti",
+            gelir: 0,
+            gider: s.malMaliyeti || 0,
+            tone: "amber",
+          });
+        }
+      }
+
+      // 3. Usta Hakedişleri & Diğer Gelir/Giderler (accountVouchers + sale.dahiliGider/hariciGider)
+      const hakedisSales = new Set<string>();
+      for (const v of data.accountVouchers || []) {
+        if (!inRange(v.fisTarihi)) continue;
+        const amt = v.toplamTutar || v.tutar || 0;
+        if (amt <= 0) continue;
+        const ft = norm(v.fisTuru);
+        if (ft.includes("gelir")) {
+          pnlRows.push({
+            tarih: v.fisTarihi,
+            kategori: "Diğer Gelir",
+            belgeNo: v.fisNo || `#${v.id}`,
+            muhatap: partyCell(v.musteriAdi, v.firmaAdi),
+            aciklama: v.aciklama || v.fisTuru,
+            gelir: amt,
+            gider: 0,
+            tone: "sky",
+          });
+        } else if (ft.includes("hakediş") || ft.includes("hakedis")) {
+          if (v.satisNo) hakedisSales.add(norm(v.satisNo));
+          pnlRows.push({
+            tarih: v.fisTarihi,
+            kategori: "Usta Hakedişi",
+            belgeNo: v.fisNo || `#${v.id}`,
+            muhatap: partyCell(v.musteriAdi, v.firmaAdi),
+            aciklama: v.aciklama || v.fisTuru,
+            gelir: 0,
+            gider: amt,
+            tone: "indigo",
+          });
+        } else if (ft.includes("gider")) {
+          pnlRows.push({
+            tarih: v.fisTarihi,
+            kategori: "Diğer Gider",
+            belgeNo: v.fisNo || `#${v.id}`,
+            muhatap: partyCell(v.musteriAdi, v.firmaAdi),
+            aciklama: v.aciklama || v.fisTuru,
+            gelir: 0,
+            gider: amt,
+            tone: "rose",
+          });
+        }
+      }
+      for (const s of data.sales) {
+        if (s.iptal || !inRange(s.saleDate)) continue;
+        if ((s.dahiliGider || 0) > 0 && !hakedisSales.has(norm(s.saleNo))) {
+          pnlRows.push({
+            tarih: s.saleDate,
+            kategori: "Usta Hakedişi",
+            belgeNo: s.saleNo,
+            muhatap: partyCell(undefined, s.ustasi),
+            aciklama: "Satış usta hakedişi",
+            gelir: 0,
+            gider: s.dahiliGider || 0,
+            tone: "indigo",
+          });
+        }
+        if ((s.hariciGider || 0) > 0) {
+          pnlRows.push({
+            tarih: s.saleDate,
+            kategori: "Diğer Gider",
+            belgeNo: s.saleNo,
+            muhatap: { v: s.customerName, href: s.customerId ? customerHref(s.customerId) : undefined },
+            aciklama: "Satış harici gideri",
+            gelir: 0,
+            gider: s.hariciGider || 0,
+            tone: "rose",
+          });
+        }
+      }
+
+      const filtered = pnlRows
+        .filter((r) => match(r.kategori, r.belgeNo, r.muhatap.v, r.aciklama))
+        .sort((a, b) => dateSortKey(b.tarih).localeCompare(dateSortKey(a.tarih)));
+
+      const toplamGelir = filtered.reduce((s, r) => s + r.gelir, 0);
+      const malMaliyeti = filtered.filter((r) => r.kategori.includes("Mal")).reduce((s, r) => s + r.gider, 0);
+      const ustaHakedis = filtered.filter((r) => r.kategori === "Usta Hakedişi").reduce((s, r) => s + r.gider, 0);
+      const digerGider = filtered.filter((r) => r.kategori === "Diğer Gider").reduce((s, r) => s + r.gider, 0);
+      const toplamGider = malMaliyeti + ustaHakedis + digerGider;
+      const netKar = toplamGelir - toplamGider;
+
+      return {
+        usesDate: true,
+        summary: [
+          { label: "Satış & Diğer Gelirler", value: tl(toplamGelir), tone: "emerald" },
+          { label: "Malzeme / Alım Maliyeti", value: tl(malMaliyeti), tone: "amber" },
+          { label: "Usta Hakediş + Giderler", value: tl(ustaHakedis + digerGider), tone: "rose" },
+          { label: netKar >= 0 ? "Net Kâr" : "Net Zarar", value: tl(netKar), tone: netKar >= 0 ? "emerald" : "rose" },
+        ],
+        headers: ["Tarih", "Kategori", "Belge / Satış No", "Muhatap", "Açıklama", "Gelir (₺)", "Gider / Maliyet (₺)"],
+        rows: filtered.map((r) => [
+          { v: formatDateTR(r.tarih) },
+          { v: r.kategori, badge: r.tone },
+          { v: r.belgeNo, bold: true },
+          r.muhatap,
+          { v: r.aciklama },
+          { v: r.gelir > 0 ? tl(r.gelir) : "", align: "right", bold: r.gelir > 0 },
+          { v: r.gider > 0 ? tl(r.gider) : "", align: "right", bold: r.gider > 0 },
+        ]),
+        footer: [
+          { v: "TOPLAM", bold: true },
+          { v: `Net: ${tl(netKar)}`, bold: true },
+          { v: `${filtered.length} kalem` },
+          { v: "" },
+          { v: `Usta: ${tl(ustaHakedis)} | Diğer: ${tl(digerGider)}` },
+          { v: tl(toplamGelir), align: "right", bold: true },
+          { v: tl(toplamGider), align: "right", bold: true },
+        ],
       };
     }
 
@@ -857,6 +1342,24 @@ function ReportView({ meta }: { meta: ReportMeta }) {
         <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-400">Veri bulunamadı.</div>
       ) : (
         <>
+          {report.summary.length > 0 && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {report.summary.map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-lg border border-slate-200 bg-white p-3.5"
+                >
+                  <div className="text-xs font-medium text-slate-500">{item.label}</div>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <span className="text-lg font-bold text-slate-900 tabular-nums">{item.value}</span>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${TONE_BADGE[item.tone]}`}>
+                      Özet
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full table-auto text-left text-xs sm:text-sm">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">

@@ -296,6 +296,7 @@ const INITIAL_DATA: GasProData = {
     { id: 9, catalogKey: "odeme_cinsleri", name: "Kredi Kartı", description: "POS / Tek çekim veya taksit", active: true },
     { id: 10, catalogKey: "odeme_cinsleri", name: "Havale / EFT", description: "Banka transferi", active: true },
     { id: 11, catalogKey: "odeme_cinsleri", name: "Çek / Senet", description: "Vadeli tahsilat", active: true },
+    { id: 12, catalogKey: "satis_kodlari", name: "120", description: "Kod: 120 | Kombi+Plastik Tesisat+Radyatör", active: true },
   ],
 };
 

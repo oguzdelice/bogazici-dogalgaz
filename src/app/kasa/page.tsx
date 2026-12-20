@@ -31,6 +31,16 @@ function isCashOutflow(v: AccountVoucher): boolean {
   return t.includes("ödeme") || t.includes("odeme") || t.includes("gider") || t.includes("hakediş");
 }
 
+function getVoucherAccountKind(v: AccountVoucher): "Kasa" | "Banka" {
+  const inflow = isCashInflow(v);
+  const liquidCode = inflow ? v.borcluHesapKodu : v.alacakliHesapKodu;
+  if (liquidCode === "102.01") return "Banka";
+  if (liquidCode === "100.01") return "Kasa";
+  const odeme = (v.odemeCinsi || "").trim().toLocaleLowerCase("tr-TR");
+  if (odeme === "peşin" || odeme === "nakit" || !odeme) return "Kasa";
+  return "Banka";
+}
+
 function resolveDirectionParam(yon: string | null): "Tümü" | "Giriş" | "Çıkış" {
   const norm = (yon || "").trim().toLocaleLowerCase("tr-TR");
   if (norm === "giris" || norm === "giriş") return "Giriş";
@@ -47,6 +57,7 @@ function KasaContent() {
   const [directionFilter, setDirectionFilter] = useState<"Tümü" | "Giriş" | "Çıkış">(() =>
     resolveDirectionParam(yonParam)
   );
+  const [accountFilter, setAccountFilter] = useState<"Tümü" | "Kasa" | "Banka">("Tümü");
   const [search, setSearch] = useState(araParam);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -118,6 +129,7 @@ function KasaContent() {
         if (!inflow && !outflow) return false;
         if (directionFilter === "Giriş" && !inflow) return false;
         if (directionFilter === "Çıkış" && !outflow) return false;
+        if (accountFilter !== "Tümü" && getVoucherAccountKind(v) !== accountFilter) return false;
         const d = (v.fisTarihi || "").slice(0, 10);
         if (startDate && d && d < startDate) return false;
         if (endDate && d && d > endDate) return false;
@@ -127,7 +139,7 @@ function KasaContent() {
           .some((f) => String(f).toLocaleLowerCase("tr-TR").includes(q));
       })
       .sort((a, b) => (b.fisTarihi || "").localeCompare(a.fisTarihi || "") || b.id - a.id);
-  }, [vouchers, directionFilter, search, startDate, endDate]);
+  }, [vouchers, directionFilter, accountFilter, search, startDate, endDate]);
 
   const movementTotals = useMemo(() => {
     let totalIn = 0;
@@ -327,6 +339,34 @@ function KasaContent() {
                 }`}
               >
                 {dir === "Giriş" ? "Girişler (+)" : dir === "Çıkış" ? "Çıkışlar (-)" : "Tümü"}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {(["Tümü", "Kasa", "Banka"] as const).map((acc) => (
+              <button
+                key={acc}
+                type="button"
+                onClick={() => {
+                  setAccountFilter(acc);
+                  setPage(1);
+                }}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  accountFilter === acc
+                    ? acc === "Kasa"
+                      ? "bg-emerald-700 text-white"
+                      : acc === "Banka"
+                        ? "bg-[#0f294a] text-white"
+                        : "bg-slate-700 text-white"
+                    : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                {acc === "Kasa"
+                  ? "Kasa (100.01)"
+                  : acc === "Banka"
+                    ? "Banka (102.01)"
+                    : "Kasa + Banka"}
               </button>
             ))}
           </div>

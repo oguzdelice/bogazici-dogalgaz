@@ -14,6 +14,7 @@ import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatPhoneTR, parseMoneyTR } from "@/lib/input-format";
 import type {
+  AccountItem,
   AccountVoucher,
   CompanyRecord,
   Sale,
@@ -49,7 +50,19 @@ const EMPTY_FORM = {
   aciklama: "",
 };
 
-const PAYMENT_METHODS = ["Peşin", "Senet"];
+const PAYMENT_METHODS = ["Peşin", "Havale / EFT", "Senet"];
+
+function nextFirmaAccountCode(accounts: AccountItem[]): string {
+  let maxNum = 0;
+  for (const acc of accounts) {
+    const match = /^320\.(?:01\.)?(\d+)$/.exec((acc.code || "").trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `320.01.${String(maxNum + 1).padStart(3, "0")}`;
+}
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -213,6 +226,7 @@ function FirmalarContent() {
 
   const { data, refresh, registerHandlers, showToast, confirmDelete } = useGasPro();
   const companies = useMemo(() => data?.companies || [], [data?.companies]);
+  const accounts = useMemo(() => data?.accounts || [], [data?.accounts]);
   const vouchers = useMemo(() => data?.accountVouchers || [], [data?.accountVouchers]);
   const stockVouchers = useMemo(() => data?.stockVouchers || [], [data?.stockVouchers]);
   const sales = useMemo(() => data?.sales || [], [data?.sales]);
@@ -456,6 +470,29 @@ function FirmalarContent() {
       });
       if (!res.ok) throw new Error("Kayıt başarısız");
 
+      if (!isEdit) {
+        const hasAccount = accounts.some(
+          (a) =>
+            a.type === "Firma/Usta" &&
+            normalizeTr(a.name) === normalizeTr(payload.unvan)
+        );
+        if (!hasAccount) {
+          await fetch("/api/gaspro/accounts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              type: "Firma/Usta",
+              code: nextFirmaAccountCode(accounts),
+              name: payload.unvan,
+              debit: 0,
+              credit: 0,
+              currency: "TRY",
+              aktif: true,
+            }),
+          });
+        }
+      }
+
       closeCompanyModal();
       setForm(EMPTY_FORM);
       await refresh();
@@ -493,6 +530,22 @@ function FirmalarContent() {
     try {
       const isUsta = classifyCompanyType(payTarget.firmaTipi) === "usta";
       const isCash = payMethod === "Peşin";
+      const isBank = payMethod === "Havale / EFT";
+
+      const matchedFirmaAcc = accounts.find(
+        (a) =>
+          a.type === "Firma/Usta" &&
+          normalizeTr(a.name) === normalizeTr(payTarget.unvan)
+      );
+      const firmaAccountCode =
+        matchedFirmaAcc?.code || nextFirmaAccountCode(accounts);
+      const kasaAcc = accounts.find(
+        (a) => a.code === "100.01" || a.type === "Kasa"
+      );
+      const bankaAcc = accounts.find(
+        (a) => a.code === "102.01" || a.type === "Banka"
+      );
+
       const res = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -500,10 +553,18 @@ function FirmalarContent() {
           fisTuru: isUsta ? "Usta Hakedişi Ödemesi" : "Ödeme Fişi",
           fisNo: nextVoucherNo(vouchers.map((v) => v.fisNo)),
           fisTarihi: payDate || todayIso(),
-          borcluHesapKodu: "320.01",
+          borcluHesapKodu: firmaAccountCode,
           borcluHesapAdi: payTarget.unvan,
-          alacakliHesapKodu: isCash ? "100.01" : "321.01",
-          alacakliHesapAdi: isCash ? "Merkez TL Kasası" : "Borç Senetleri",
+          alacakliHesapKodu: isCash
+            ? kasaAcc?.code || "100.01"
+            : isBank
+              ? bankaAcc?.code || "102.01"
+              : "321.01",
+          alacakliHesapAdi: isCash
+            ? kasaAcc?.name || "Merkez TL Kasası"
+            : isBank
+              ? bankaAcc?.name || "Banka"
+              : "Borç Senetleri",
           firmaAdi: payTarget.unvan,
           musteriAdi: "",
           odemeCinsi: payMethod,
@@ -514,6 +575,56 @@ function FirmalarContent() {
         }),
       });
       if (!res.ok) throw new Error("Ödeme kaydedilemedi");
+
+      if (matchedFirmaAcc) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: matchedFirmaAcc.id,
+            debit:
+              Math.round(((matchedFirmaAcc.debit || 0) + numericAmount) * 100) /
+              100,
+          }),
+        });
+      } else {
+        await fetch("/api/gaspro/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "Firma/Usta",
+            code: firmaAccountCode,
+            name: payTarget.unvan,
+            debit: numericAmount,
+            credit: 0,
+            currency: "TRY",
+            aktif: true,
+          }),
+        });
+      }
+
+      if (isCash && kasaAcc) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: kasaAcc.id,
+            credit:
+              Math.round(((kasaAcc.credit || 0) + numericAmount) * 100) / 100,
+          }),
+        });
+      } else if (isBank && bankaAcc) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: bankaAcc.id,
+            credit:
+              Math.round(((bankaAcc.credit || 0) + numericAmount) * 100) / 100,
+          }),
+        });
+      }
+
       setPayTarget(null);
       await refresh();
       showToast(`${payTarget.unvan} için ödeme kaydedildi.`);

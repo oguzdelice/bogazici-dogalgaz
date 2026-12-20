@@ -8,7 +8,7 @@ import { exportRowsToCsv, useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
 import { SearchableCombobox, type ComboboxOption } from "@/components/SearchableCombobox";
 import { formatMoneyTR } from "@/lib/input-format";
-import type { AccountItem, AccountVoucher } from "@/types/gaspro";
+import type { AccountItem, AccountVoucher, SalePaymentRow } from "@/types/gaspro";
 
 const PAGE_SIZE = 50;
 
@@ -153,6 +153,78 @@ function normalizeAccountLabel(name: string): string {
     .replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "")
     .trim()
     .toLocaleLowerCase("tr-TR");
+}
+
+function syncSalePaymentsWithPaidAmount(
+  payments: SalePaymentRow[] | undefined,
+  nextPaid: number,
+  paymentDate: string
+): SalePaymentRow[] | undefined {
+  if (!payments || payments.length === 0) return undefined;
+  let remaining = Math.max(0, nextPaid);
+  return payments.map((p) => {
+    const amt = Number(p.tutar) || 0;
+    if (amt > 0 && remaining + 0.01 >= amt) {
+      remaining = Math.max(0, remaining - amt);
+      return {
+        ...p,
+        odendi: true,
+        odemeTarihi: p.odemeTarihi || paymentDate,
+      };
+    }
+    return {
+      ...p,
+      odendi: false,
+      odemeTarihi: undefined,
+    };
+  });
+}
+
+function getVoucherLiquidEffect(v: {
+  fisTuru: string;
+  odemeCinsi?: string;
+  borcluHesapKodu?: string;
+  alacakliHesapKodu?: string;
+  tutar?: number;
+  toplamTutar?: number;
+}): { code: "100.01" | "102.01"; field: "debit" | "credit"; amount: number } | null {
+  const amount = Number(v.toplamTutar || v.tutar) || 0;
+  if (amount <= 0) return null;
+  const lower = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+  const isCash =
+    (v.odemeCinsi || "").trim().toLocaleLowerCase("tr-TR") === "peşin" ||
+    (v.odemeCinsi || "").trim().toLocaleLowerCase("tr-TR") === "nakit";
+
+  if (lower.includes("tahsilat") || lower.includes("gelir")) {
+    const code =
+      v.borcluHesapKodu === "102.01"
+        ? "102.01"
+        : v.borcluHesapKodu === "100.01"
+          ? "100.01"
+          : isCash
+            ? "100.01"
+            : "102.01";
+    return { code, field: "debit", amount };
+  }
+
+  if (
+    lower.includes("ödeme") ||
+    lower.includes("odeme") ||
+    lower.includes("gider") ||
+    lower.includes("hakediş")
+  ) {
+    const code =
+      v.alacakliHesapKodu === "102.01"
+        ? "102.01"
+        : v.alacakliHesapKodu === "100.01"
+          ? "100.01"
+          : isCash
+            ? "100.01"
+            : "102.01";
+    return { code, field: "credit", amount };
+  }
+
+  return null;
 }
 
 function isIncomeVoucher(fisTuru: string): boolean {
@@ -1028,14 +1100,18 @@ function HesaplarContent() {
       .sort((a, b) => (a.saleDate || "").localeCompare(b.saleDate || "") || a.id - b.id);
 
     let left = amount;
-    const bulkUpdates: Array<{ id: number; paidAmount: number }> = [];
+    const bulkUpdates: Array<{ id: number; paidAmount: number; payments?: SalePaymentRow[] }> = [];
+    const paymentDate = todayIso();
     for (const s of openSales) {
       if (left <= 0) break;
       const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
       const applied = Math.min(rem, left);
       if (applied > 0) {
         const nextPaid = Math.round(((s.paidAmount || 0) + applied) * 100) / 100;
-        bulkUpdates.push({ id: s.id, paidAmount: nextPaid });
+        const nextPayments = syncSalePaymentsWithPaidAmount(s.payments, nextPaid, paymentDate);
+        bulkUpdates.push(
+          nextPayments ? { id: s.id, paidAmount: nextPaid, payments: nextPayments } : { id: s.id, paidAmount: nextPaid }
+        );
         left = Math.round((left - applied) * 100) / 100;
       }
     }
@@ -1069,14 +1145,18 @@ function HesaplarContent() {
       .sort((a, b) => (b.saleDate || "").localeCompare(a.saleDate || "") || b.id - a.id);
 
     let left = amount;
-    const bulkUpdates: Array<{ id: number; paidAmount: number }> = [];
+    const bulkUpdates: Array<{ id: number; paidAmount: number; payments?: SalePaymentRow[] }> = [];
+    const paymentDate = todayIso();
     for (const s of paidSales) {
       if (left <= 0) break;
       const currentPaid = Math.max(0, s.paidAmount || 0);
       const deducted = Math.min(currentPaid, left);
       if (deducted > 0) {
         const nextPaid = Math.max(0, Math.round((currentPaid - deducted) * 100) / 100);
-        bulkUpdates.push({ id: s.id, paidAmount: nextPaid });
+        const nextPayments = syncSalePaymentsWithPaidAmount(s.payments, nextPaid, paymentDate);
+        bulkUpdates.push(
+          nextPayments ? { id: s.id, paidAmount: nextPaid, payments: nextPayments } : { id: s.id, paidAmount: nextPaid }
+        );
         left = Math.round((left - deducted) * 100) / 100;
       }
     }
@@ -1164,6 +1244,57 @@ function HesaplarContent() {
     }
 
     return null;
+  };
+
+  const findLiquidAccount = (code: "100.01" | "102.01"): AccountItem | undefined => {
+    const targetType = code === "100.01" ? "Kasa" : "Banka";
+    return (
+      accounts.find((a) => (a.code || "").trim() === code) ||
+      accounts.find((a) => a.type === targetType)
+    );
+  };
+
+  const adjustLiquidAccount = async (
+    code: "100.01" | "102.01",
+    field: "debit" | "credit",
+    delta: number
+  ) => {
+    if (Math.abs(delta) < 0.001) return;
+    const acc = findLiquidAccount(code);
+    if (acc) {
+      const nextVal = Math.max(0, Math.round(((acc[field] || 0) + delta) * 100) / 100);
+      await fetch("/api/gaspro/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: acc.id, [field]: nextVal }),
+      });
+    } else if (delta > 0) {
+      await fetch("/api/gaspro/accounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: code === "100.01" ? "Kasa" : "Banka",
+          code,
+          name: code === "100.01" ? "Merkez TL Kasası" : "Banka Hesabı",
+          debit: field === "debit" ? Math.round(delta * 100) / 100 : 0,
+          credit: field === "credit" ? Math.round(delta * 100) / 100 : 0,
+          currency: "TRY",
+          aktif: true,
+        }),
+      });
+    }
+  };
+
+  const nextAccountCode = (prefix: string): string => {
+    let maxNum = 0;
+    for (const acc of accounts) {
+      const m = new RegExp(`^${prefix}\\.(\\d+)$`).exec((acc.code || "").trim());
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+    return `${prefix}.${String(maxNum + 1).padStart(3, "0")}`;
   };
 
   const handleUpdateVoucher = async (e: React.FormEvent) => {
@@ -1321,6 +1452,27 @@ function HesaplarContent() {
         if (newAcc) recordDelta(newAcc, newEffect.field, newEffect.amount);
       }
 
+      const oldLiquid = getVoucherLiquidEffect(editingVoucher);
+      const newLiquid = getVoucherLiquidEffect({
+        fisTuru,
+        odemeCinsi,
+        borcluHesapKodu,
+        alacakliHesapKodu,
+        tutar: numericAmount,
+      });
+      if (oldLiquid) {
+        const oldLiqAcc = findLiquidAccount(oldLiquid.code);
+        if (oldLiqAcc) recordDelta(oldLiqAcc, oldLiquid.field, -oldLiquid.amount);
+      }
+      if (newLiquid) {
+        const newLiqAcc = findLiquidAccount(newLiquid.code);
+        if (newLiqAcc) {
+          recordDelta(newLiqAcc, newLiquid.field, newLiquid.amount);
+        } else {
+          await adjustLiquidAccount(newLiquid.code, newLiquid.field, newLiquid.amount);
+        }
+      }
+
       for (const { acc, debitDelta, creditDelta } of accountDeltas.values()) {
         if (Math.abs(debitDelta) < 0.001 && Math.abs(creditDelta) < 0.001) continue;
         const nextDebit = Math.max(0, Math.round(((acc.debit || 0) + debitDelta) * 100) / 100);
@@ -1354,10 +1506,19 @@ function HesaplarContent() {
               0,
               Math.round(((linkedSale.paidAmount || 0) + saleDelta) * 100) / 100
             );
+            const nextPayments = syncSalePaymentsWithPaidAmount(
+              linkedSale.payments,
+              nextPaid,
+              editVoucherForm.fisTarihi || todayIso()
+            );
             await fetch("/api/gaspro/sales", {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: linkedSale.id, paidAmount: nextPaid }),
+              body: JSON.stringify(
+                nextPayments
+                  ? { id: linkedSale.id, paidAmount: nextPaid, payments: nextPayments }
+                  : { id: linkedSale.id, paidAmount: nextPaid }
+              ),
             });
           }
         }
@@ -1421,6 +1582,18 @@ function HesaplarContent() {
       });
       if (!res.ok) throw new Error("Fiş kaydedilemedi");
 
+      // Sync Kasa (100.01) or Banka (102.01) account balance
+      const liquidEffect = getVoucherLiquidEffect({
+        fisTuru: voucherForm.fisTuru,
+        odemeCinsi: voucherForm.odemeCinsi,
+        borcluHesapKodu: mapping.borcluHesapKodu,
+        alacakliHesapKodu: mapping.alacakliHesapKodu,
+        tutar: numericAmount,
+      });
+      if (liquidEffect) {
+        await adjustLiquidAccount(liquidEffect.code, liquidEffect.field, liquidEffect.amount);
+      }
+
       // Sync matching cari account balance & customer open sales debt if found
       if (cp) {
         if (voucherForm.fisTuru === "Tahsilat Fişi") {
@@ -1432,7 +1605,7 @@ function HesaplarContent() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 id: matched.id,
-                credit: (matched.credit || 0) + numericAmount,
+                credit: Math.round(((matched.credit || 0) + numericAmount) * 100) / 100,
               }),
             });
           }
@@ -1447,7 +1620,7 @@ function HesaplarContent() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 id: matched.id,
-                debit: (matched.debit || 0) + numericAmount,
+                debit: Math.round(((matched.debit || 0) + numericAmount) * 100) / 100,
               }),
             });
           }
@@ -1630,6 +1803,18 @@ function HesaplarContent() {
       });
       if (!res.ok) throw new Error("Çek/Senet kaydedilemedi");
 
+      // Credit customer 120.xx (or matched counterparty) account on Çek/Senet Girişi
+      if (matched) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: matched.id,
+            credit: Math.round(((matched.credit || 0) + numericAmount) * 100) / 100,
+          }),
+        });
+      }
+
       closeInstrumentModal();
       setInstrumentForm(createInitialInstrumentForm());
       setActiveTab("cek");
@@ -1678,6 +1863,7 @@ function HesaplarContent() {
 
       // 2. Create endorsement voucher
       const matchedFirma = findMatchingAccount(targetFirma, undefined, ["Firma/Usta"]);
+      const firmaCode = matchedFirma?.code || nextAccountCode("320");
       const postRes = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1689,7 +1875,7 @@ function HesaplarContent() {
           vade: selectedVoucher.vade || "",
           banka: selectedVoucher.banka || "",
           senetSubesi: selectedVoucher.senetSubesi || "",
-          borcluHesapKodu: matchedFirma?.code || "320.01",
+          borcluHesapKodu: firmaCode,
           borcluHesapAdi: matchedFirma?.name || targetFirma,
           alacakliHesapKodu: instType === "Çek" ? "101.01" : "121.01",
           alacakliHesapAdi:
@@ -1707,14 +1893,28 @@ function HesaplarContent() {
       });
       if (!postRes.ok) throw new Error("Ciro fişi oluşturulamadı");
 
-      // Update matched Firma/Usta debit if present
+      // Update matched Firma/Usta debit, or create a 320.xx account record if missing
       if (matchedFirma) {
         await fetch("/api/gaspro/accounts", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id: matchedFirma.id,
-            debit: (matchedFirma.debit || 0) + amount,
+            debit: Math.round(((matchedFirma.debit || 0) + amount) * 100) / 100,
+          }),
+        });
+      } else {
+        await fetch("/api/gaspro/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "Firma/Usta",
+            code: firmaCode,
+            name: targetFirma,
+            debit: Math.round(amount * 100) / 100,
+            credit: 0,
+            currency: "TRY",
+            aktif: true,
           }),
         });
       }
@@ -1772,19 +1972,11 @@ function HesaplarContent() {
       });
       if (!postRes.ok) throw new Error("Tahsilat fişi oluşturulamadı");
 
+      // Update 102.01 Banka account balance on collection
+      await adjustLiquidAccount("102.01", "debit", amount);
+
       if (v.musteriAdi) {
         await applyPaymentToCustomerSales(v.musteriAdi, amount);
-        const matchedCustAcc = findMatchingAccount(v.musteriAdi, undefined, ["Müşteri"]);
-        if (matchedCustAcc) {
-          await fetch("/api/gaspro/accounts", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: matchedCustAcc.id,
-              credit: (matchedCustAcc.credit || 0) + amount,
-            }),
-          });
-        }
       }
 
       await refresh();
@@ -1805,6 +1997,99 @@ function HesaplarContent() {
             method: "DELETE",
           });
           if (!res.ok) throw new Error("Fiş silinemedi");
+
+          const amt = Number(v.toplamTutar || v.tutar) || 0;
+          if (amt > 0) {
+            // 1. Reverse Kasa (100.01) or Banka (102.01)
+            const liquidEffect = getVoucherLiquidEffect(v);
+            if (liquidEffect) {
+              await adjustLiquidAccount(liquidEffect.code, liquidEffect.field, -liquidEffect.amount);
+            }
+
+            // 2. Reverse Cari account balance
+            const lowerType = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+            const isPortfolioCollection =
+              lowerType.includes("tahsilat") &&
+              (v.alacakliHesapKodu === "101.01" || v.alacakliHesapKodu === "121.01");
+
+            if (lowerType.includes("çek girişi") || lowerType.includes("senet girişi")) {
+              const cp = (v.musteriAdi || v.firmaAdi || v.alacakliHesapAdi || "").trim();
+              const matched = cp
+                ? findMatchingAccount(cp, undefined, ["Müşteri", "Firma/Usta"])
+                : undefined;
+              if (matched) {
+                await fetch("/api/gaspro/accounts", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    id: matched.id,
+                    credit: Math.max(0, Math.round(((matched.credit || 0) - amt) * 100) / 100),
+                  }),
+                });
+              }
+            } else if (!isPortfolioCollection) {
+              const cariEffect = getVoucherCariEffect({
+                fisTuru: v.fisTuru,
+                musteriAdi: v.musteriAdi,
+                firmaAdi: v.firmaAdi,
+                borcluHesapAdi: v.borcluHesapAdi,
+                alacakliHesapAdi: v.alacakliHesapAdi,
+                tutar: amt,
+              });
+              if (cariEffect) {
+                const matched = findMatchingAccount(
+                  cariEffect.counterparty,
+                  undefined,
+                  cariEffect.allowedTypes
+                );
+                if (matched) {
+                  const prevVal = matched[cariEffect.field] || 0;
+                  await fetch("/api/gaspro/accounts", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      id: matched.id,
+                      [cariEffect.field]: Math.max(0, Math.round((prevVal - cariEffect.amount) * 100) / 100),
+                    }),
+                  });
+                }
+              }
+            }
+
+            // 3. Reverse sale.paidAmount + payments[i].odendi for customer collection/credit vouchers
+            const affectsSales =
+              lowerType.includes("tahsilat") ||
+              lowerType.includes("alacaklandır") ||
+              lowerType.includes("alacaklandir");
+            if (affectsSales) {
+              if (v.satisNo) {
+                const linkedSale = (data?.sales || []).find((s) => s.saleNo === v.satisNo);
+                if (linkedSale) {
+                  const nextPaid = Math.max(
+                    0,
+                    Math.round(((linkedSale.paidAmount || 0) - amt) * 100) / 100
+                  );
+                  const nextPayments = syncSalePaymentsWithPaidAmount(
+                    linkedSale.payments,
+                    nextPaid,
+                    todayIso()
+                  );
+                  await fetch("/api/gaspro/sales", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(
+                      nextPayments
+                        ? { id: linkedSale.id, paidAmount: nextPaid, payments: nextPayments }
+                        : { id: linkedSale.id, paidAmount: nextPaid }
+                    ),
+                  });
+                }
+              } else if (v.musteriAdi) {
+                await reversePaymentFromCustomerSales(v.musteriAdi, amt);
+              }
+            }
+          }
+
           await refresh();
           showToast("Finans hareketi silindi.");
         } catch {

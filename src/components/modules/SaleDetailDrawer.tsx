@@ -9,9 +9,10 @@ import {
 } from "lucide-react";
 import { useGasPro } from "@/components/GasProContext";
 import { MoneyInput } from "@/components/MoneyInput";
-import { getStepsForSaleCode } from "@/lib/gaspro-menus";
+import { getStepsForSaleCode, STANDARD_STEP_LIBRARY } from "@/lib/gaspro-menus";
 import { formatMoneyTR, formatPhoneTR, formatTcKimlik } from "@/lib/input-format";
 import type {
+  AccountItem,
   Sale,
   SaleMaterialRow,
   SalePaymentRow,
@@ -64,6 +65,15 @@ export const ACTIVE_SALE_STAGES: readonly ActiveStageDef[] = [
     pillActiveClass: "bg-emerald-600 text-white border-emerald-600 shadow-xs",
   },
   {
+    stageKey: 15,
+    label: "Servis Yazdırma",
+    fullLabel: "Servis Yazdırma Tarihi",
+    dept: "Proje / SİDAŞ",
+    badgeClass:
+      "bg-cyan-50 text-cyan-800 border-cyan-300 hover:bg-cyan-100/80",
+    pillActiveClass: "bg-cyan-600 text-white border-cyan-600 shadow-xs",
+  },
+  {
     stageKey: 29,
     label: "Fatura Kesme",
     fullLabel: "Fatura Kesme",
@@ -84,12 +94,22 @@ export const ACTIVE_SALE_STAGES: readonly ActiveStageDef[] = [
 
 const DEFAULT_JOB_TYPES = [
   { code: "100", name: "Kombi + Montaj + Proje" },
+  { code: "120", name: "Kombi+Plastik Tesisat+Radyatör" },
   { code: "80", name: "Kombi Satış" },
   { code: "200", name: "Proje Yapımı" },
   { code: "90", name: "Kombi + Montaj" },
   { code: "20", name: "Daire İçi Doğalgaz" },
   { code: "70", name: "Şofben + Montaj + Proje" },
 ];
+
+const INSTALLMENT_PAYMENT_OPTIONS = [
+  "Senet",
+  "Peşin",
+  "Nakit",
+  "Havale / EFT",
+  "Kredi Kartı",
+  "Çek",
+] as const;
 
 export const PAYMENT_METHODS = ["Senet"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
@@ -207,10 +227,141 @@ function nextSaleNo(saleNos: string[]): string {
 }
 
 export function getStageDef(stageCode: number): ActiveStageDef {
-  return (
-    ACTIVE_SALE_STAGES.find((s) => s.stageKey === stageCode) ||
-    ACTIVE_SALE_STAGES[0]
+  const active = ACTIVE_SALE_STAGES.find((s) => s.stageKey === stageCode);
+  if (active) return active;
+  const lib = STANDARD_STEP_LIBRARY.find((s) => s.stageKey === stageCode);
+  if (lib) {
+    return {
+      stageKey: lib.stageKey,
+      label: lib.label.replace(/\s+Tarihi$/i, ""),
+      fullLabel: lib.label,
+      dept: lib.dept,
+      badgeClass:
+        "bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200/80",
+      pillActiveClass: "bg-slate-700 text-white border-slate-700 shadow-xs",
+    };
+  }
+  return ACTIVE_SALE_STAGES[0];
+}
+
+function normalizeCariName(name: string): string {
+  return (name || "")
+    .replace(/\s*\((Müşteri|Tedarikçi|Usta|Firma)\)\s*$/i, "")
+    .trim()
+    .toLocaleLowerCase("tr-TR");
+}
+
+function nextAccountCode(
+  prefix: "120.01" | "320.01",
+  list: AccountItem[]
+): string {
+  let maxSeq = 0;
+  const re = new RegExp(`^${prefix.replace(".", "\\.")}\\.(\\d+)$`);
+  for (const a of list) {
+    const m = re.exec((a.code || "").trim());
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  return `${prefix}.${String(maxSeq + 1).padStart(3, "0")}`;
+}
+
+function resolveCollectionAccount(
+  method: string,
+  list: AccountItem[]
+): { account: AccountItem | null; code: string; name: string } {
+  const lower = (method || "Senet").trim().toLocaleLowerCase("tr-TR");
+  const isBank =
+    lower.includes("banka") ||
+    lower.includes("havale") ||
+    lower.includes("eft") ||
+    lower.includes("kart") ||
+    lower.includes("pos");
+  if (isBank) {
+    const bankAcc =
+      list.find((a) => (a.code || "").trim() === "102.01") ||
+      list.find((a) => a.type === "Banka") ||
+      null;
+    return {
+      account: bankAcc,
+      code: bankAcc?.code || "102.01",
+      name: bankAcc?.name || "Banka Hesabı",
+    };
+  }
+  const kasaAcc =
+    list.find((a) => (a.code || "").trim() === "100.01") ||
+    list.find((a) => a.type === "Kasa") ||
+    null;
+  return {
+    account: kasaAcc,
+    code: kasaAcc?.code || "100.01",
+    name: kasaAcc?.name || "Merkez TL Kasası",
+  };
+}
+
+async function syncCariAccount(params: {
+  accounts: AccountItem[];
+  name: string;
+  kind: "customer" | "usta";
+  debitDelta?: number;
+  creditDelta?: number;
+}): Promise<{ code: string; name: string }> {
+  const { accounts, name, kind, debitDelta = 0, creditDelta = 0 } = params;
+  const trimmed = name.trim() || (kind === "customer" ? "Müşteri" : "Usta");
+  const normTarget = normalizeCariName(trimmed);
+  const codePrefix = kind === "customer" ? "120" : "320";
+  const accountType = kind === "customer" ? "Müşteri" : "Firma/Usta";
+
+  const existing = accounts.find(
+    (a) =>
+      (a.type === accountType || (a.code || "").startsWith(codePrefix)) &&
+      normalizeCariName(a.name || "") === normTarget
   );
+
+  if (existing) {
+    const nextDebit = Math.max(0, (existing.debit || 0) + debitDelta);
+    const nextCredit = Math.max(0, (existing.credit || 0) + creditDelta);
+    if (debitDelta !== 0 || creditDelta !== 0) {
+      await fetch("/api/gaspro/accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: existing.id,
+          debit: nextDebit,
+          credit: nextCredit,
+        }),
+      });
+    }
+    return { code: existing.code, name: existing.name };
+  }
+
+  const newCode = nextAccountCode(
+    kind === "customer" ? "120.01" : "320.01",
+    accounts
+  );
+  const newName =
+    kind === "customer" ? `${trimmed} (Müşteri)` : `${trimmed} (Usta)`;
+  const res = await fetch("/api/gaspro/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      aktif: true,
+      code: newCode,
+      name: newName,
+      type: accountType,
+      debit: Math.max(0, debitDelta),
+      credit: Math.max(0, creditDelta),
+      currency: "TRY",
+    }),
+  });
+  if (res.ok) {
+    const json = (await res.json()) as { item?: AccountItem };
+    if (json.item) {
+      return { code: json.item.code, name: json.item.name };
+    }
+  }
+  return { code: newCode, name: newName };
 }
 
 export function computeNextActiveStage(steps: SaleStepRow[]): {
@@ -303,6 +454,10 @@ export function SaleDetailDrawer({
     () => data?.accountVouchers || [],
     [data?.accountVouchers]
   );
+  const stockVouchers = useMemo(
+    () => data?.stockVouchers || [],
+    [data?.stockVouchers]
+  );
 
   // Track active sale record (starts null for New Job; becomes persisted Sale once created)
   const [activeSale, setActiveSale] = useState<Sale | null>(sale);
@@ -341,7 +496,18 @@ export function SaleDetailDrawer({
     const fromCatalog = catalogs
       .filter((c) => c.catalogKey === "satis_kodlari" && c.active !== false)
       .map(extractJobType);
-    if (fromCatalog.length > 0) return sortByNum(fromCatalog);
+    if (fromCatalog.length > 0) {
+      const existingCodes = new Set(fromCatalog.map((f) => f.code));
+      const missingDefaults = DEFAULT_JOB_TYPES.filter(
+        (j) => !existingCodes.has(j.code)
+      ).map((j) => ({
+        code: j.code,
+        numCode: Number(j.code) || Number.MAX_SAFE_INTEGER,
+        name: `Kod: ${j.code} — ${j.name}`,
+        labelOnly: j.name,
+      }));
+      return sortByNum([...fromCatalog, ...missingDefaults]);
+    }
     return sortByNum(
       DEFAULT_JOB_TYPES.map((j) => ({
         code: j.code,
@@ -422,7 +588,7 @@ export function SaleDetailDrawer({
       .filter((p) => (p.belgeNo || "").toUpperCase() !== "PEŞİNAT")
       .map((p) => ({
         ...p,
-        cins: "Senet",
+        cins: p.cins || "Senet",
       }))
   );
   const [ilkVade, setIlkVade] = useState(() => todayISO());
@@ -679,10 +845,25 @@ export function SaleDetailDrawer({
     const nextDone = !target.tamamlandi;
     const isDispatchStep =
       target.id === 1 || target.isTanimi.toLowerCase().includes("malzeme sevk");
+    const isUstaHakedisStep =
+      target.id === 35 ||
+      target.isTanimi.toLocaleLowerCase("tr-TR").includes("usta hakediş");
+    const resolvedSaleNo = (activeSale?.saleNo || saleNo || "").trim();
 
     if (isDispatchStep && nextDone) {
       setDispatchStockAlert(null);
-      if (materials.length > 0) {
+      const alreadyDispatched = stockVouchers.some(
+        (sv) =>
+          (sv.fisTipi || "").toLocaleLowerCase("tr-TR").includes("çıkış") &&
+          ((sv.aciklama || "").includes(`${resolvedSaleNo} Malzeme Sevk`) ||
+            ((sv.projeNo || "").trim() === resolvedSaleNo &&
+              (sv.aciklama || "")
+                .toLocaleLowerCase("tr-TR")
+                .includes("malzeme sevk")))
+      );
+      if (alreadyDispatched) {
+        showToast("Bu satış için Malzeme Sevk stok çıkışı zaten yapılmış.");
+      } else if (materials.length > 0) {
         const missingItems: string[] = [];
         const bulkUpdates: Array<{ id: number; quantity: number }> = [];
         const voucherLines: Array<{
@@ -784,6 +965,51 @@ export function SaleDetailDrawer({
             showToast(err instanceof Error ? err.message : "Stok düşümünde hata oluştu.");
             return;
           }
+        }
+      }
+    }
+
+    if (isUstaHakedisStep && nextDone && ustaHakedis > 0 && ustasi.trim()) {
+      const hasHakedisVoucher = accountVouchers.some(
+        (v) =>
+          (v.fisTuru === "Usta Hakediş Fişi" ||
+            v.fisTuru === "Usta Hakedişi") &&
+          (v.satisNo || "").trim() === resolvedSaleNo
+      );
+      if (!hasHakedisVoucher) {
+        try {
+          const ustaAccount = await syncCariAccount({
+            accounts,
+            name: ustasi.trim(),
+            kind: "usta",
+            creditDelta: ustaHakedis,
+          });
+          await fetch("/api/gaspro/accountVouchers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fisTuru: "Usta Hakediş Fişi",
+              fisNo: `HKD-${resolvedSaleNo.replace(/[^A-Za-z0-9]/g, "").slice(-6) || accountVouchers.length + 1}`,
+              fisTarihi: todayISO(),
+              borcluHesapKodu: "740.01",
+              borcluHesapAdi: "Hizmet Üretim Maliyeti (Usta Hakediş)",
+              alacakliHesapKodu: ustaAccount.code,
+              alacakliHesapAdi: ustaAccount.name,
+              musteriAdi: ustasi.trim(),
+              satisNo: resolvedSaleNo,
+              odemeCinsi: "Hakediş",
+              tutar: ustaHakedis,
+              kdvTutari: 0,
+              toplamTutar: ustaHakedis,
+              aciklama: `${resolvedSaleNo} — ${ustasi.trim()} usta hakediş tahakkuku`,
+              createdAt: new Date().toISOString(),
+            }),
+          });
+          showToast(
+            `${ustasi.trim()} için ${ustaHakedis.toLocaleString("tr-TR")} ₺ Usta Hakediş Fişi oluşturuldu.`
+          );
+        } catch {
+          // Non-blocking usta hakedis accrual
         }
       }
     }
@@ -1108,7 +1334,7 @@ export function SaleDetailDrawer({
       materials,
       payments: payments.map((p) => ({
         ...p,
-        cins: "Senet",
+        cins: p.cins || "Senet",
       })),
       totalAmount: finalTotal,
       paidAmount: finalPaid,
@@ -1136,21 +1362,24 @@ export function SaleDetailDrawer({
     const saved =
       json.item || (activeSale ? { ...activeSale, ...payload } : null);
     if (saved) {
+      const prevTotal = activeSale?.totalAmount || 0;
       setActiveSale(saved);
       setSaleNo(saved.saleNo);
       setTotalAmount(saved.totalAmount);
       setTotalAmountStr(formatAmountInput(saved.totalAmount));
 
-      // Yeni işte "Kaydederken cariye borçlandır" açık ise Borçlandırma Fişi oluştur
+      const customerNameForVoucher =
+        saved.customerName || cust?.fullName || "Müşteri";
+
+      // Yeni işte "Kaydederken cariye borçlandır" açık ise Borçlandırma Fişi oluştur ve cariye borç yaz
       if (wasNew && chargeToAccount && finalTotal > 0) {
         try {
-          const customerNameForVoucher =
-            saved.customerName || cust?.fullName || "Müşteri";
-          const customerAccount = accounts.find(
-            (a) =>
-              (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
-              customerNameForVoucher.trim().toLocaleLowerCase("tr-TR")
-          );
+          const customerAccount = await syncCariAccount({
+            accounts,
+            name: customerNameForVoucher,
+            kind: "customer",
+            debitDelta: finalTotal,
+          });
           await fetch("/api/gaspro/accountVouchers", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1158,8 +1387,8 @@ export function SaleDetailDrawer({
               fisTuru: "Borçlandırma Fişi",
               fisNo: `BRC-${Date.now().toString().slice(-6)}`,
               fisTarihi: anlasmaTarihi || todayISO(),
-              borcluHesapKodu: customerAccount?.code || "120.01",
-              borcluHesapAdi: customerNameForVoucher,
+              borcluHesapKodu: customerAccount.code,
+              borcluHesapAdi: customerAccount.name,
               alacakliHesapKodu: "600.01",
               alacakliHesapAdi: "Yurtiçi Satışlar",
               musteriAdi: customerNameForVoucher,
@@ -1174,6 +1403,42 @@ export function SaleDetailDrawer({
           });
         } catch {
           // Non-blocking debit voucher creation
+        }
+      } else if (!wasNew) {
+        // Mevcut satışta Borçlandırma Fişi varsa tutar değişiminde fiş & müşteri carisini delta kadar güncelle
+        const existingDebitVoucher = accountVouchers.find(
+          (v) =>
+            v.fisTuru === "Borçlandırma Fişi" &&
+            (v.satisNo || "").trim() === saved.saleNo.trim()
+        );
+        if (existingDebitVoucher) {
+          const prevVoucherAmt = Number(
+            existingDebitVoucher.toplamTutar ??
+              existingDebitVoucher.tutar ??
+              prevTotal
+          );
+          const delta = finalTotal - (Number.isFinite(prevVoucherAmt) ? prevVoucherAmt : prevTotal);
+          if (delta !== 0) {
+            try {
+              await fetch("/api/gaspro/accountVouchers", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  id: existingDebitVoucher.id,
+                  tutar: finalTotal,
+                  toplamTutar: finalTotal,
+                }),
+              });
+              await syncCariAccount({
+                accounts,
+                name: customerNameForVoucher,
+                kind: "customer",
+                debitDelta: delta,
+              });
+            } catch {
+              // Non-blocking delta sync
+            }
+          }
         }
       }
     }
@@ -1253,11 +1518,31 @@ export function SaleDetailDrawer({
 
       const targetCustomerName =
         selectedCustomer?.fullName || targetSale.customerName || "Müşteri";
-      const customerAccount = accounts.find(
-        (a) =>
-          (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
-          targetCustomerName.trim().toLocaleLowerCase("tr-TR")
-      );
+      const actualMethod = (
+        row.cins ||
+        targetSale.odemeSekli ||
+        paymentMethod ||
+        "Senet"
+      ).trim();
+      const collectionAcc = resolveCollectionAccount(actualMethod, accounts);
+
+      const customerAccount = await syncCariAccount({
+        accounts,
+        name: targetCustomerName,
+        kind: "customer",
+        creditDelta: amount,
+      });
+
+      if (collectionAcc.account) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: collectionAcc.account.id,
+            debit: Math.max(0, (collectionAcc.account.debit || 0) + amount),
+          }),
+        });
+      }
 
       const today = todayISO();
       const vRes = await fetch("/api/gaspro/accountVouchers", {
@@ -1269,17 +1554,17 @@ export function SaleDetailDrawer({
           fisTarihi: today,
           belgeNo: row.belgeNo || `SNT-${idx + 1}`,
           vade: row.vade || today,
-          borcluHesapKodu: "100.01",
-          borcluHesapAdi: "Merkez TL Kasası",
-          alacakliHesapKodu: customerAccount?.code || "120.01",
-          alacakliHesapAdi: targetCustomerName,
+          borcluHesapKodu: collectionAcc.code,
+          borcluHesapAdi: collectionAcc.name,
+          alacakliHesapKodu: customerAccount.code,
+          alacakliHesapAdi: customerAccount.name,
           musteriAdi: targetCustomerName,
           satisNo: targetSale.saleNo,
-          odemeCinsi: "Senet",
+          odemeCinsi: actualMethod,
           tutar: amount,
           kdvTutari: 0,
           toplamTutar: amount,
-          aciklama: `${targetSale.saleNo} — ${row.aciklama || `${idx + 1}. Taksit`} (${row.belgeNo || `SNT-${idx + 1}`}) senet tahsilatı`,
+          aciklama: `${targetSale.saleNo} — ${row.aciklama || `${idx + 1}. Taksit`} (${row.belgeNo || `SNT-${idx + 1}`}) ${actualMethod.toLocaleLowerCase("tr-TR")} tahsilatı`,
           createdAt: new Date().toISOString(),
         }),
       });
@@ -1290,8 +1575,8 @@ export function SaleDetailDrawer({
 
       const nextPayments = payments.map((p, i) =>
         i === idx
-          ? { ...p, cins: "Senet", odendi: true, odemeTarihi: today }
-          : { ...p, cins: "Senet" }
+          ? { ...p, cins: actualMethod, odendi: true, odemeTarihi: today }
+          : { ...p, cins: p.cins || "Senet" }
       );
       const nextPaid = paidAmount + amount;
       const finalTotal = resolvedTotal > 0 ? resolvedTotal : targetSale.totalAmount;
@@ -1305,7 +1590,7 @@ export function SaleDetailDrawer({
           paidAmount: nextPaid,
           payments: nextPayments,
           taksitSayisi: nextPayments.length,
-          odemeSekli: "Senet",
+          odemeSekli: actualMethod,
           kabulOdemeSekli: "Vadeli",
           pesinat: 0,
         }),
@@ -1326,7 +1611,7 @@ export function SaleDetailDrawer({
               totalAmount: finalTotal,
               paidAmount: nextPaid,
               payments: nextPayments,
-              odemeSekli: "Senet",
+              odemeSekli: actualMethod,
               kabulOdemeSekli: "Vadeli",
             }
           : prev
@@ -2161,6 +2446,7 @@ export function SaleDetailDrawer({
                     <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
                       <tr>
                         <th className="px-3 py-2.5">Vade Tarihi</th>
+                        <th className="px-3 py-2.5">Ödeme Cinsi</th>
                         <th className="px-3 py-2.5">Senet / Belge No</th>
                         <th className="px-3 py-2.5">Açıklama</th>
                         <th className="px-3 py-2.5 text-right">Tutar (₺)</th>
@@ -2172,7 +2458,7 @@ export function SaleDetailDrawer({
                       {payments.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={6}
+                            colSpan={7}
                             className="px-4 py-7 text-center text-sm text-slate-400"
                           >
                             Henüz senet / taksit planı yok. Yukarıdan taksit
@@ -2207,6 +2493,28 @@ export function SaleDetailDrawer({
                                   }}
                                   className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
                                 />
+                              </td>
+                              <td className="px-3 py-2">
+                                <select
+                                  disabled={isPaid}
+                                  aria-label={`${p.belgeNo || idx + 1} ödeme cinsi`}
+                                  value={p.cins || "Senet"}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setPayments((prev) =>
+                                      prev.map((row, i) =>
+                                        i === idx ? { ...row, cins: val } : row
+                                      )
+                                    );
+                                  }}
+                                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-500"
+                                >
+                                  {INSTALLMENT_PAYMENT_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
                               </td>
                               <td className="px-3 py-2">
                                 <input

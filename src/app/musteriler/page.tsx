@@ -23,7 +23,7 @@ import {
   formatTcKimlik,
   parseMoneyTR,
 } from "@/lib/input-format";
-import type { AccountItem, Customer, CustomerAddress, Sale, SaleStepRow } from "@/types/gaspro";
+import type { AccountItem, Customer, CustomerAddress, Sale, SalePaymentRow, SaleStepRow } from "@/types/gaspro";
 
 const ADDRESS_TYPES = ["Ev", "İş", "Tesisat"] as const;
 
@@ -61,6 +61,38 @@ function nextCustomerAccountCode(accounts: AccountItem[]): string {
     }
   }
   return `120.${String(maxNum + 1).padStart(3, "0")}`;
+}
+
+function normalizeAccountLabel(name: string): string {
+  return name
+    .replace(/\s*\((Müşteri|Tedarikçi|Firma|Usta|Firma\/Usta)\)\s*$/i, "")
+    .trim()
+    .toLocaleLowerCase("tr-TR");
+}
+
+function syncSalePaymentsWithPaidAmount(
+  payments: SalePaymentRow[] | undefined,
+  nextPaid: number,
+  paymentDate: string
+): SalePaymentRow[] | undefined {
+  if (!payments || payments.length === 0) return undefined;
+  let remaining = Math.max(0, nextPaid);
+  return payments.map((p) => {
+    const amt = Number(p.tutar) || 0;
+    if (amt > 0 && remaining + 0.01 >= amt) {
+      remaining = Math.max(0, remaining - amt);
+      return {
+        ...p,
+        odendi: true,
+        odemeTarihi: p.odemeTarihi || paymentDate,
+      };
+    }
+    return {
+      ...p,
+      odendi: false,
+      odemeTarihi: undefined,
+    };
+  });
 }
 
 interface CustomerFormState {
@@ -772,10 +804,9 @@ function MusterilerContent() {
       let accountCreated = false;
       if (!selectedId) {
         const savedName = String(json.item?.fullName || form.fullName).trim();
+        const savedNorm = normalizeAccountLabel(savedName);
         const existsInAccounts = allAccounts.some(
-          (a) =>
-            (a.name || "").trim().toLocaleLowerCase("tr-TR") ===
-            savedName.toLocaleLowerCase("tr-TR")
+          (a) => normalizeAccountLabel(a.name || "") === savedNorm
         );
         if (!existsInAccounts && savedName) {
           try {
@@ -877,21 +908,61 @@ function MusterilerContent() {
       ? allSales.find((s) => s.id === Number(collectionForm.satisId))
       : undefined;
 
-    const isCash = collectionForm.odemeCinsi.toLocaleLowerCase("tr-TR") === "peşin";
+    const applyPaymentToCustomerSales = async (paidTotal: number, paymentDate: string) => {
+      const openSales = customerSales
+        .filter((s) => !s.iptal && (s.totalAmount || 0) - (s.paidAmount || 0) > 0)
+        .sort((a, b) => (a.saleDate || "").localeCompare(b.saleDate || "") || a.id - b.id);
+
+      let left = paidTotal;
+      const bulkUpdates: Array<{ id: number; paidAmount: number; payments?: SalePaymentRow[] }> = [];
+      for (const s of openSales) {
+        if (left <= 0) break;
+        const rem = Math.max(0, (s.totalAmount || 0) - (s.paidAmount || 0));
+        const applied = Math.min(rem, left);
+        if (applied > 0) {
+          const nextPaid = Math.round(((s.paidAmount || 0) + applied) * 100) / 100;
+          const nextPayments = syncSalePaymentsWithPaidAmount(s.payments, nextPaid, paymentDate);
+          bulkUpdates.push(
+            nextPayments
+              ? { id: s.id, paidAmount: nextPaid, payments: nextPayments }
+              : { id: s.id, paidAmount: nextPaid }
+          );
+          left = Math.round((left - applied) * 100) / 100;
+        }
+      }
+      if (bulkUpdates.length > 0) {
+        await fetch("/api/gaspro/sales", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bulkUpdates }),
+        });
+      }
+    };
+
+    const isCash =
+      collectionForm.odemeCinsi.toLocaleLowerCase("tr-TR") === "peşin" ||
+      collectionForm.odemeCinsi.toLocaleLowerCase("tr-TR") === "nakit";
+    const liquidCode = isCash ? "100.01" : "102.01";
+    const paymentDate = collectionForm.fisTarihi || new Date().toISOString().slice(0, 10);
     const fisNo = `THS-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
 
     setCollectionSaving(true);
     try {
+      const custNorm = normalizeAccountLabel(selectedCustomer.fullName);
+      const matchedAcc = allAccounts.find(
+        (a) => a.type === "Müşteri" && normalizeAccountLabel(a.name || "") === custNorm
+      );
+
       const voucherRes = await fetch("/api/gaspro/accountVouchers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fisTuru: "Tahsilat Fişi",
           fisNo,
-          fisTarihi: collectionForm.fisTarihi,
-          borcluHesapKodu: isCash ? "100.01" : "102.01",
-          borcluHesapAdi: isCash ? "Merkez Kasa" : "Banka Hesabı",
-          alacakliHesapKodu: "120.01",
+          fisTarihi: paymentDate,
+          borcluHesapKodu: liquidCode,
+          borcluHesapAdi: isCash ? "Merkez TL Kasası" : "Banka Hesabı",
+          alacakliHesapKodu: matchedAcc?.code || "120.01",
           alacakliHesapAdi: selectedCustomer.fullName,
           musteriAdi: selectedCustomer.fullName,
           satisNo: linkedSale?.saleNo || "",
@@ -907,24 +978,26 @@ function MusterilerContent() {
       if (linkedSale) {
         const currentPaid = Number(linkedSale.paidAmount) || 0;
         const nextPaid = Math.round((currentPaid + amount) * 100) / 100;
+        const nextPayments = syncSalePaymentsWithPaidAmount(
+          linkedSale.payments,
+          nextPaid,
+          paymentDate
+        );
         const saleRes = await fetch("/api/gaspro/sales", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: linkedSale.id,
-            paidAmount: nextPaid,
-          }),
+          body: JSON.stringify(
+            nextPayments
+              ? { id: linkedSale.id, paidAmount: nextPaid, payments: nextPayments }
+              : { id: linkedSale.id, paidAmount: nextPaid }
+          ),
         });
         if (!saleRes.ok) throw new Error("Satış bakiyesi güncellenemedi");
+      } else {
+        await applyPaymentToCustomerSales(amount, paymentDate);
       }
 
-      // Sync matching customer cari account credit so Kasa & Finans stay in sync
-      const custNameLower = selectedCustomer.fullName.trim().toLocaleLowerCase("tr-TR");
-      const matchedAcc = (data?.accounts || []).find(
-        (a) =>
-          a.type === "Müşteri" &&
-          (a.name || "").trim().toLocaleLowerCase("tr-TR") === custNameLower
-      );
+      // Sync matching customer cari account credit (strip " (Müşteri)" when comparing)
       if (matchedAcc) {
         await fetch("/api/gaspro/accounts", {
           method: "PATCH",
@@ -932,6 +1005,50 @@ function MusterilerContent() {
           body: JSON.stringify({
             id: matchedAcc.id,
             credit: Math.round(((matchedAcc.credit || 0) + amount) * 100) / 100,
+          }),
+        });
+      } else {
+        await fetch("/api/gaspro/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "Müşteri",
+            code: nextCustomerAccountCode(allAccounts),
+            name: selectedCustomer.fullName,
+            debit: 0,
+            credit: Math.round(amount * 100) / 100,
+            currency: "TRY",
+            aktif: true,
+          }),
+        });
+      }
+
+      // Sync Kasa (100.01) or Banka (102.01) account debit
+      const targetLiquidType = isCash ? "Kasa" : "Banka";
+      const liquidAcc =
+        allAccounts.find((a) => (a.code || "").trim() === liquidCode) ||
+        allAccounts.find((a) => a.type === targetLiquidType);
+      if (liquidAcc) {
+        await fetch("/api/gaspro/accounts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: liquidAcc.id,
+            debit: Math.round(((liquidAcc.debit || 0) + amount) * 100) / 100,
+          }),
+        });
+      } else {
+        await fetch("/api/gaspro/accounts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: targetLiquidType,
+            code: liquidCode,
+            name: isCash ? "Merkez TL Kasası" : "Banka Hesabı",
+            debit: Math.round(amount * 100) / 100,
+            credit: 0,
+            currency: "TRY",
+            aktif: true,
           }),
         });
       }
