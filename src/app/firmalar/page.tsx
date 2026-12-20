@@ -852,7 +852,7 @@ function FirmalarContent() {
                     value={form.cepTel}
                     onChange={(e) => setForm((prev) => ({ ...prev, cepTel: formatPhoneTR(e.target.value) }))}
                     placeholder="0533 123 45 56"
-                    className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
 
@@ -867,7 +867,7 @@ function FirmalarContent() {
                     value={form.telefon}
                     onChange={(e) => setForm((prev) => ({ ...prev, telefon: formatPhoneTR(e.target.value) }))}
                     placeholder="0346 123 45 56"
-                    className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3.5 font-mono text-sm tracking-wide text-slate-900 outline-none focus:border-blue-500"
                   />
                 </div>
               </div>
@@ -905,7 +905,7 @@ function FirmalarContent() {
                 <button
                   type="submit"
                   disabled={savingCompany}
-                  className="h-10 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700 disabled:opacity-60"
+                  className="h-10 rounded-xl bg-[#0f294a] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1a3a63] disabled:opacity-60"
                 >
                   {savingCompany ? "Kaydediliyor..." : form.id !== null ? "Güncelle" : "Kaydet"}
                 </button>
@@ -1027,7 +1027,7 @@ function FirmalarContent() {
             </div>
 
             {/* Tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-5 py-2.5 sm:px-6">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5 sm:px-6">
               {(
                 [
                   {

@@ -395,7 +395,7 @@ function UsersTab({ currentUserId }: { currentUserId: number }) {
               <button
                 type="submit"
                 disabled={resetBusy}
-                className="h-10 rounded-xl bg-blue-600 px-5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                className="h-10 rounded-xl bg-[#0f294a] px-5 text-sm font-semibold text-white hover:bg-[#1a3a63] disabled:opacity-60"
               >
                 {resetBusy ? "Kaydediliyor..." : "Şifreyi Sıfırla"}
               </button>

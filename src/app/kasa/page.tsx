@@ -220,11 +220,11 @@ function KasaContent() {
           <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.nakitKasa)}
           </div>
-          <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
-            <span>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            <span className="whitespace-nowrap">
               Giriş: <strong className="text-emerald-700">{formatCurrencyTR(summary.kasaGiris)}</strong>
             </span>
-            <span>
+            <span className="whitespace-nowrap">
               Çıkış: <strong className="text-rose-700">{formatCurrencyTR(summary.kasaCikis)}</strong>
             </span>
           </div>
@@ -237,11 +237,11 @@ function KasaContent() {
           <div className="mt-2 text-2xl font-bold text-slate-900">
             {formatCurrencyTR(summary.banka)}
           </div>
-          <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
-            <span>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            <span className="whitespace-nowrap">
               Giriş: <strong className="text-emerald-700">{formatCurrencyTR(summary.bankaGiris)}</strong>
             </span>
-            <span>
+            <span className="whitespace-nowrap">
               Çıkış: <strong className="text-rose-700">{formatCurrencyTR(summary.bankaCikis)}</strong>
             </span>
           </div>
@@ -396,15 +396,15 @@ function KasaContent() {
                   const amt = v.toplamTutar || v.tutar || 0;
                   return (
                     <tr key={v.id} className="hover:bg-slate-50/70">
-                      <td className="px-5 py-3 whitespace-nowrap text-slate-600">
+                      <td className="px-5 py-3 whitespace-nowrap! text-slate-600">
                         {formatDateTR(v.fisTarihi)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap!">
                         {v.fisNo}
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap!">
                         <span
-                          className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ${
+                          className={`inline-flex whitespace-nowrap items-center rounded px-2 py-0.5 text-xs font-semibold ${
                             inflow
                               ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
                               : "bg-rose-50 text-rose-800 border border-rose-200"

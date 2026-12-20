@@ -140,16 +140,16 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Link
             href="/satislar?yeni=1"
-            className="inline-flex h-10 items-center rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] transition-colors"
+            className="inline-flex h-10 items-center whitespace-nowrap rounded-md bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1e3a5f] transition-colors"
           >
             Yeni İş Başlat
           </Link>
           <Link
             href="/hesaplar?yeni=tahsilat"
-            className="inline-flex h-10 items-center rounded-md bg-[#1e3a5f] px-4 text-sm font-semibold text-white hover:bg-[#0f294a] transition-colors"
+            className="inline-flex h-10 items-center whitespace-nowrap rounded-md bg-[#1e3a5f] px-4 text-sm font-semibold text-white hover:bg-[#0f294a] transition-colors"
           >
             Tahsilat Al
           </Link>

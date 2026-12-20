@@ -3207,7 +3207,7 @@ function HesaplarContent() {
                     onClick={() => setInstrumentForm((prev) => ({ ...prev, tur: t }))}
                     className={`h-10 rounded-xl border text-sm font-semibold transition-colors ${
                       instrumentForm.tur === t
-                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        ? "border-[#0f294a] bg-[#0f294a] text-white"
                         : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
@@ -3336,7 +3336,7 @@ function HesaplarContent() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-10 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-60"
+                  className="h-10 rounded-xl bg-[#0f294a] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#1a3a63] disabled:opacity-60"
                 >
                   {saving ? "Kaydediliyor..." : "Portföye Ekle"}
                 </button>
@@ -3396,7 +3396,7 @@ function HesaplarContent() {
                       setCiroModalOpen(false);
                       openInstrumentModal();
                     }}
-                    className="h-10 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+                    className="h-10 rounded-xl bg-[#0f294a] px-4 text-sm font-semibold text-white hover:bg-[#1a3a63]"
                   >
                     + Yeni Çek / Senet Ekle
                   </button>

@@ -1789,7 +1789,7 @@ export function SaleDetailDrawer({
         </div>
 
         {/* 5 Net Adımlı Satış Prosedürü */}
-        <div className="flex gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5 sm:px-6">
+        <div className="flex flex-wrap gap-1.5 border-b border-slate-200 bg-slate-50 px-5 py-2.5 sm:px-6">
           {(
             [
               {
@@ -2865,7 +2865,7 @@ export function SaleDetailDrawer({
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-[#0f294a]">
-                  6 Aktif SİDAŞ &amp; İş Adımı
+                  SİDAŞ &amp; İş Adımları ({steps.length})
                 </h3>
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                   <span>İlerleme:</span>
@@ -2886,7 +2886,7 @@ export function SaleDetailDrawer({
               <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    allStepsCompleted ? "bg-emerald-500" : "bg-blue-600"
+                    allStepsCompleted ? "bg-emerald-500" : "bg-[#0f294a]"
                   }`}
                   style={{
                     width: `${Math.round((completedStepsCount / Math.max(1, steps.length)) * 100)}%`,
@@ -2948,7 +2948,7 @@ export function SaleDetailDrawer({
                               {stageMeta?.fullLabel || st.isTanimi}
                             </span>
                             {isCurrentStage && (
-                              <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                              <span className="rounded-full bg-[#0f294a] px-2 py-0.5 text-[11px] font-semibold text-white">
                                 Sıradaki Aktif Aşama
                               </span>
                             )}
@@ -3073,7 +3073,7 @@ export function SaleDetailDrawer({
                         setInvoiceTcKimlikNo(formatTcKimlik(e.target.value))
                       }
                       placeholder="11 haneli T.C."
-                      className="h-10 w-full max-w-[165px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -3087,7 +3087,7 @@ export function SaleDetailDrawer({
                       value={invoicePhone}
                       onChange={(e) => setInvoicePhone(formatPhoneTR(e.target.value))}
                       placeholder="0533 123 45 56"
-                      className="h-10 w-full max-w-[180px] rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
+                      className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm tracking-wide focus:border-blue-500 focus:outline-none"
                     />
                   </div>
                   <div>
