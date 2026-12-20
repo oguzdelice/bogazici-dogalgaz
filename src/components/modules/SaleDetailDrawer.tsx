@@ -760,9 +760,26 @@ export function SaleDetailDrawer({
     [payments]
   );
 
-  // Invoice line calculations (use materials if present, otherwise fallback to single job line from totalAmount)
+  // Invoice line calculations (workmanship / no-material jobs have no KDV breakdown)
   const invoiceSummary = useMemo(() => {
     if (materials.length > 0) {
+      const isWorkmanshipOnly = materials.every((m) =>
+        (m.adi || "").toLocaleLowerCase("tr-TR").includes("işçilik")
+      );
+      if (isWorkmanshipOnly) {
+        return {
+          rows: materials.map((m) => ({
+            code: m.stokKodu || "-",
+            name: m.adi,
+            qty: m.miktar,
+            unitPrice: m.tutari,
+            lineTotal: m.miktar * m.tutari,
+          })),
+          subtotal: matGrand,
+          kdv: 0,
+          grandTotal: matGrand,
+        };
+      }
       return {
         rows: materials.map((m) => {
           const lineGrand = m.miktar * m.tutari;
@@ -781,20 +798,18 @@ export function SaleDetailDrawer({
       };
     }
     if (effectiveTotalAmount > 0) {
-      const sub = effectiveTotalAmount / 1.2;
-      const kdv = effectiveTotalAmount - sub;
       return {
         rows: [
           {
             code: saleCode || "HZMT",
             name: satisIsAdi || "Doğalgaz Tesisat & Kombi Hizmeti",
             qty: 1,
-            unitPrice: sub,
-            lineTotal: sub,
+            unitPrice: effectiveTotalAmount,
+            lineTotal: effectiveTotalAmount,
           },
         ],
-        subtotal: sub,
-        kdv,
+        subtotal: effectiveTotalAmount,
+        kdv: 0,
         grandTotal: effectiveTotalAmount,
       };
     }
@@ -1937,14 +1952,18 @@ export function SaleDetailDrawer({
         </div>
 
         <div class="totals-box">
-          <div class="totals-row">
+          ${
+            invoiceSummary.kdv > 0
+              ? `<div class="totals-row">
             <span>Ara Toplam</span>
             <strong>${Math.round(invoiceSummary.subtotal).toLocaleString("tr-TR")} ₺</strong>
           </div>
           <div class="totals-row">
             <span>KDV (%20)</span>
             <strong>${Math.round(invoiceSummary.kdv).toLocaleString("tr-TR")} ₺</strong>
-          </div>
+          </div>`
+              : ""
+          }
           <div class="totals-row grand">
             <span>GENEL TOPLAM</span>
             <span>${Math.round(invoiceSummary.grandTotal).toLocaleString("tr-TR")} ₺</span>
@@ -3516,22 +3535,26 @@ export function SaleDetailDrawer({
                     </div>
                   </div>
                   <div className="space-y-1 text-right text-sm">
-                    <div className="text-slate-600">
-                      Ara Toplam:{" "}
-                      <strong className="text-slate-900">
-                        {Math.round(invoiceSummary.subtotal).toLocaleString(
-                          "tr-TR"
-                        )}{" "}
-                        ₺
-                      </strong>
-                    </div>
-                    <div className="text-slate-600">
-                      KDV (%20):{" "}
-                      <strong className="text-slate-900">
-                        {Math.round(invoiceSummary.kdv).toLocaleString("tr-TR")}{" "}
-                        ₺
-                      </strong>
-                    </div>
+                    {invoiceSummary.kdv > 0 && (
+                      <>
+                        <div className="text-slate-600">
+                          Ara Toplam:{" "}
+                          <strong className="text-slate-900">
+                            {Math.round(invoiceSummary.subtotal).toLocaleString(
+                              "tr-TR"
+                            )}{" "}
+                            ₺
+                          </strong>
+                        </div>
+                        <div className="text-slate-600">
+                          KDV (%20):{" "}
+                          <strong className="text-slate-900">
+                            {Math.round(invoiceSummary.kdv).toLocaleString("tr-TR")}{" "}
+                            ₺
+                          </strong>
+                        </div>
+                      </>
+                    )}
                     <div className="text-base font-bold text-[#0f294a]">
                       Genel Toplam:{" "}
                       {Math.round(invoiceSummary.grandTotal).toLocaleString(
