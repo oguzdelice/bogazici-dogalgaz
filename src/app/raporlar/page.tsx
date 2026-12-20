@@ -642,15 +642,16 @@ function buildReport(
 /* UI                                                                  */
 /* ------------------------------------------------------------------ */
 
-function CellView({ cell }: { cell: Cell }) {
+function CellView({ cell, noWrap }: { cell: Cell; noWrap?: boolean }) {
+  const nw = noWrap ? "whitespace-nowrap" : "";
   const content = cell.badge ? (
     <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${TONE_BADGE[cell.badge]}`}>{cell.v}</span>
   ) : (
-    <span className={cell.bold ? "font-semibold text-slate-900" : ""}>{cell.v}</span>
+    <span className={`${cell.bold ? "font-semibold text-slate-900" : ""} ${nw}`}>{cell.v}</span>
   );
   if (cell.href) {
     return (
-      <Link href={cell.href} className="text-sky-700 hover:text-sky-900 hover:underline print:text-slate-900 print:no-underline">
+      <Link href={cell.href} className={`text-sky-700 hover:text-sky-900 hover:underline print:text-slate-900 print:no-underline ${nw}`}>
         {cell.badge ? content : <span className={cell.bold ? "font-semibold" : ""}>{cell.v}</span>}
       </Link>
     );
@@ -891,9 +892,9 @@ function ReportView({ meta }: { meta: ReportMeta }) {
                         return (
                           <td
                             key={j}
-                            className={`px-2.5 py-2 align-top ${noWrap ? "!whitespace-nowrap" : "whitespace-normal break-words"} ${c.align === "right" ? "text-right tabular-nums" : ""}`}
+                            className={`px-2.5 py-2 align-top ${noWrap ? "whitespace-nowrap!" : "whitespace-normal break-words"} ${c.align === "right" ? "text-right tabular-nums" : ""}`}
                           >
-                            <CellView cell={c} />
+                            <CellView cell={c} noWrap={noWrap} />
                           </td>
                         );
                       })}
