@@ -405,6 +405,10 @@ function MusterilerContent() {
     const seenIds = new Set<number>();
     const list = allAccountVouchers.filter((v) => {
       if (seenIds.has(v.id)) return false;
+      const ft = (v.fisTuru || "").toLocaleLowerCase("tr-TR");
+      if (ft.includes("usta") || ft.includes("hakediş") || ft.includes("mal alım")) {
+        return false;
+      }
       const matches =
         (v.satisNo && saleNos.has(v.satisNo)) ||
         (nameLower && (v.musteriAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower) ||
@@ -435,7 +439,6 @@ function MusterilerContent() {
       const isDebit =
         ft.includes("borç") ||
         ft.includes("fatura") ||
-        ft.includes("hakediş") ||
         (ft.includes("mahsup") && (v.borcluHesapAdi || "").trim().toLocaleLowerCase("tr-TR") === nameLower);
       const isCredit =
         !isDebit &&
