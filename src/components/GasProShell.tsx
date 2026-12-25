@@ -413,9 +413,12 @@ export function GasProShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* Bottom Status Bar */}
-      <div className="flex items-center gap-2 border-t border-white/10 bg-[#0a1d36] px-5 py-3 text-xs font-medium text-slate-300">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <span>AES-256 Şifreli • Çevrimiçi</span>
+      <div className="flex items-center justify-between gap-2 border-t border-white/10 bg-[#0a1d36] px-5 py-3 text-xs font-medium text-slate-300">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+          <span className="truncate">AES-256 Şifreli • Çevrimiçi</span>
+        </div>
+        <span className="shrink-0 font-semibold text-slate-200">@oguzdelice</span>
       </div>
     </div>
   );
